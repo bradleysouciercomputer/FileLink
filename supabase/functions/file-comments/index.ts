@@ -84,7 +84,7 @@ Deno.serve(async (request: Request) => {
 
   const { data: file, error: fileError } = await admin
     .from("files")
-    .select("id, owner_id")
+    .select("id, owner_id, is_private, comments_enabled")
     .eq("share_id", shareId)
     .maybeSingle();
 
@@ -97,6 +97,9 @@ Deno.serve(async (request: Request) => {
   }
 
   const user = await getUser(request);
+  if (file.is_private && user?.id !== file.owner_id) {
+    return respond({ error: "This file is private or does not exist." }, 404);
+  }
 
   if (request.method === "GET") {
     const { data: comments, error } = await admin
@@ -112,6 +115,7 @@ Deno.serve(async (request: Request) => {
     }
 
     return respond({
+      comments_enabled: file.comments_enabled !== false,
       comments: (comments || []).reverse().map((comment) => ({
         id: comment.id,
         body: comment.body,
@@ -141,6 +145,10 @@ Deno.serve(async (request: Request) => {
   }
 
   if (request.method === "POST") {
+    if (file.comments_enabled === false) {
+      return respond({ error: "Comments are turned off by the file owner." }, 403);
+    }
+
     const body = typeof payload.body === "string" ? payload.body.trim() : "";
     if (!body) return respond({ error: "Write a comment first." }, 400);
     if (body.length > 3000) {
