@@ -27,7 +27,7 @@ create unique index if not exists profiles_username_lower_idx
 alter table public.profiles enable row level security;
 
 revoke all on table public.profiles from anon, authenticated;
-grant select on table public.profiles to anon, authenticated;
+grant select on table public.profiles to anon, authenticated, service_role;
 grant insert on table public.profiles to authenticated;
 grant update (display_name, bio, avatar_path, updated_at)
   on table public.profiles to authenticated;
