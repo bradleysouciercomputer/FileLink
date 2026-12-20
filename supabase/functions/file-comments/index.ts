@@ -1,0 +1,206 @@
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "apikey, authorization, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+};
+
+function respond(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getKeys(name: string): Record<string, string> {
+  const raw = Deno.env.get(name);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function getAdminClient() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const secretKey =
+    getKeys("SUPABASE_SECRET_KEYS").default ||
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !secretKey) throw new Error("The comment service is not configured.");
+  return createClient(url, secretKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+async function getUser(request: Request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!token) return null;
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const publishableKey =
+    getKeys("SUPABASE_PUBLISHABLE_KEYS").default ||
+    Deno.env.get("SUPABASE_ANON_KEY");
+  if (!url || !publishableKey) return null;
+
+  const authClient = createClient(url, publishableKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await authClient.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (!["GET", "POST", "DELETE"].includes(request.method)) {
+    return respond({ error: "Method not allowed." }, 405);
+  }
+
+  const url = new URL(request.url);
+  const shareId = url.searchParams.get("share_id")?.trim();
+  if (!shareId || !uuidPattern.test(shareId)) {
+    return respond({ error: "A valid file link is required." }, 400);
+  }
+
+  let admin;
+  try {
+    admin = getAdminClient();
+  } catch (error) {
+    console.error("Comment service configuration error:", error);
+    return respond({ error: "The comment service is not configured." }, 500);
+  }
+
+  const { data: file, error: fileError } = await admin
+    .from("files")
+    .select("id, owner_id")
+    .eq("share_id", shareId)
+    .maybeSingle();
+
+  if (fileError) {
+    console.error("Comment file lookup failed:", fileError.message);
+    return respond({ error: "Unable to load comments." }, 500);
+  }
+  if (!file) {
+    return respond({ error: "This file does not exist or has been deleted." }, 404);
+  }
+
+  const user = await getUser(request);
+
+  if (request.method === "GET") {
+    const { data: comments, error } = await admin
+      .from("file_comments")
+      .select("id, author_id, body, created_at")
+      .eq("file_id", file.id)
+      .order("created_at", { ascending: true })
+      .limit(100);
+
+    if (error) {
+      console.error("Comment list lookup failed:", error.message);
+      return respond({ error: "Unable to load comments." }, 500);
+    }
+
+    return respond({
+      comments: (comments || []).map((comment) => ({
+        id: comment.id,
+        body: comment.body,
+        created_at: comment.created_at,
+        author_label:
+          comment.author_id === file.owner_id
+            ? "File owner"
+            : user?.id === comment.author_id
+              ? "You"
+              : "FileLink member",
+        can_delete:
+          Boolean(user) &&
+          (user!.id === comment.author_id || user!.id === file.owner_id),
+      })),
+    });
+  }
+
+  if (!user) {
+    return respond({ error: "Sign in to comment on files." }, 401);
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = await request.json();
+  } catch {
+    return respond({ error: "Invalid request body." }, 400);
+  }
+
+  if (request.method === "POST") {
+    const body = typeof payload.body === "string" ? payload.body.trim() : "";
+    if (!body) return respond({ error: "Write a comment first." }, 400);
+    if (body.length > 3000) {
+      return respond({ error: "Comments must be 3,000 characters or fewer." }, 400);
+    }
+
+    const { data: comment, error } = await admin
+      .from("file_comments")
+      .insert({ file_id: file.id, author_id: user.id, body })
+      .select("id, body, created_at")
+      .single();
+
+    if (error) {
+      console.error("Comment insert failed:", error.message);
+      return respond({ error: "Unable to post your comment." }, 500);
+    }
+
+    return respond({
+      comment: {
+        id: comment.id,
+        body: comment.body,
+        created_at: comment.created_at,
+        author_label: user.id === file.owner_id ? "File owner" : "You",
+        can_delete: true,
+      },
+    }, 201);
+  }
+
+  const commentId =
+    typeof payload.comment_id === "string" ? payload.comment_id.trim() : "";
+  if (!uuidPattern.test(commentId)) {
+    return respond({ error: "A valid comment is required." }, 400);
+  }
+
+  const { data: comment, error: commentError } = await admin
+    .from("file_comments")
+    .select("id, author_id")
+    .eq("id", commentId)
+    .eq("file_id", file.id)
+    .maybeSingle();
+
+  if (commentError) {
+    console.error("Comment lookup failed:", commentError.message);
+    return respond({ error: "Unable to delete this comment." }, 500);
+  }
+  if (!comment) return respond({ error: "This comment no longer exists." }, 404);
+  if (comment.author_id !== user.id && file.owner_id !== user.id) {
+    return respond({ error: "You can only delete your own comments." }, 403);
+  }
+
+  const { error: deleteError } = await admin
+    .from("file_comments")
+    .delete()
+    .eq("id", commentId)
+    .eq("file_id", file.id);
+
+  if (deleteError) {
+    console.error("Comment delete failed:", deleteError.message);
+    return respond({ error: "Unable to delete this comment." }, 500);
+  }
+
+  return respond({ success: true, comment_id: commentId });
+});
