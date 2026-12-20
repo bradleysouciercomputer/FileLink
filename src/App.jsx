@@ -31,7 +31,6 @@ import "@m3e/icons/outlined/content_copy";
 import "@m3e/icons/outlined/delete";
 import "@m3e/icons/outlined/download";
 import "@m3e/icons/outlined/image";
-import "@m3e/icons/outlined/insert_drive_file";
 import "@m3e/icons/outlined/logout";
 import "@m3e/icons/outlined/picture_as_pdf";
 import "@m3e/icons/outlined/settings";
@@ -114,7 +113,7 @@ function FileTypeIcon({ mimeType }) {
   if (mimeType === "application/pdf") return <M3eIcon name="picture_as_pdf" />;
   if (mimeType && mimeType.startsWith("video/")) return <M3eIcon name="video_file" />;
   if (mimeType && mimeType.startsWith("audio/")) return <M3eIcon name="audio_file" />;
-  return <M3eIcon name="insert_drive_file" />;
+  return <M3eIcon name="description" />;
 }
 
 function ProfileAvatar({ src, alt = "", children }) {
@@ -624,7 +623,7 @@ function Dashboard({ session, profile, onProfile, onSignOut }) {
           <M3eCircularProgressIndicator indeterminate aria-label="Loading files" />
         ) : files.length === 0 ? (
           <M3eCallout>
-            <M3eIcon slot="icon" name="insert_drive_file" />
+            <M3eIcon slot="icon" name="description" />
             You haven't uploaded any files yet.
           </M3eCallout>
         ) : (
@@ -635,7 +634,7 @@ function Dashboard({ session, profile, onProfile, onSignOut }) {
                   file.mime_type?.startsWith("image/") ? "image" :
                   file.mime_type === "application/pdf" ? "picture_as_pdf" :
                   file.mime_type?.startsWith("audio/") ? "audio_file" :
-                  file.mime_type?.startsWith("video/") ? "video_file" : "insert_drive_file"
+                  file.mime_type?.startsWith("video/") ? "video_file" : "description"
                 } />
                 <span slot="overline">{formatBytes(file.size_bytes)} · {formatDate(file.created_at)}</span>
                 <M3eButton href={"#/file/" + file.share_id}>{file.filename}</M3eButton>
@@ -948,7 +947,7 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
     }
     return (
       <M3eCallout>
-        <M3eIcon slot="icon" name="insert_drive_file" />
+        <M3eIcon slot="icon" name="description" />
         Preview isn't available for this file type. You can download the original file.
       </M3eCallout>
     );
