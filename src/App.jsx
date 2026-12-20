@@ -1,56 +1,41 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-
-const M3EPreview = lazy(() => import("./M3EPreview.jsx"));
-import {
-  Alert,
-  AppBar,
-  Avatar as MuiAvatar,
-  Box,
-  Button,
-  CircularProgress,
-  Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  FormControlLabel,
-  IconButton,
-  LinearProgress,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-  Paper,
-  Stack,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TextField,
-  Toolbar,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import {
-  AccountCircle,
-  ArrowBack,
-  AudioFileOutlined,
-  CloudUploadOutlined,
-  Close,
-  ContentCopyOutlined,
-  Delete,
-  DownloadOutlined,
-  InsertDriveFileOutlined,
-  Logout,
-  PictureAsPdfOutlined,
-  SettingsOutlined,
-  ImageOutlined,
-  VideoFileOutlined,
-} from "@mui/icons-material";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { M3eAppBar } from "@m3e/react/app-bar";
+import { M3eAvatar } from "@m3e/react/avatar";
+import { M3eButton } from "@m3e/react/button";
+import { M3eCallout } from "@m3e/react/callout";
+import { M3eCard } from "@m3e/react/card";
+import { M3eContentPane } from "@m3e/react/content-pane";
+import { M3eDialog } from "@m3e/react/dialog";
+import { M3eDivider } from "@m3e/react/divider";
+import { M3eHeading } from "@m3e/react/heading";
+import { M3eIcon } from "@m3e/react/icon";
+import { M3eIconButton } from "@m3e/react/icon-button";
+import { M3eList } from "@m3e/react/list";
+import { M3eListItem } from "@m3e/react/list";
+import { M3eMenu } from "@m3e/react/menu";
+import { M3eMenuGap } from "@m3e/react/menu";
+import { M3eMenuItem } from "@m3e/react/menu";
+import { M3eMenuTrigger } from "@m3e/react/menu";
+import { M3eCircularProgressIndicator } from "@m3e/react/progress-indicator";
+import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
+import { M3eSwitch } from "@m3e/react/switch";
+import { M3eTextField } from "@m3e/react/text-field";
+import { M3eTextarea } from "@m3e/react/textarea";
+import { M3eTheme } from "@m3e/react/theme";
+import "@m3e/icons/outlined/account_circle";
+import "@m3e/icons/outlined/arrow_back";
+import "@m3e/icons/outlined/audio_file";
+import "@m3e/icons/outlined/cloud_upload";
+import "@m3e/icons/outlined/close";
+import "@m3e/icons/outlined/content_copy";
+import "@m3e/icons/outlined/delete";
+import "@m3e/icons/outlined/download";
+import "@m3e/icons/outlined/image";
+import "@m3e/icons/outlined/insert_drive_file";
+import "@m3e/icons/outlined/logout";
+import "@m3e/icons/outlined/picture_as_pdf";
+import "@m3e/icons/outlined/settings";
+import "@m3e/icons/outlined/video_file";
 import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase.js";
 
 const BUCKET = "files";
@@ -125,171 +110,92 @@ function safeStorageName(filename) {
 }
 
 function FileTypeIcon({ mimeType }) {
-  if (mimeType && mimeType.startsWith("image/")) return <ImageOutlined />;
-  if (mimeType === "application/pdf") return <PictureAsPdfOutlined />;
-  if (mimeType && mimeType.startsWith("video/")) return <VideoFileOutlined />;
-  if (mimeType && mimeType.startsWith("audio/")) return <AudioFileOutlined />;
-  return <InsertDriveFileOutlined />;
+  if (mimeType && mimeType.startsWith("image/")) return <M3eIcon name="image" />;
+  if (mimeType === "application/pdf") return <M3eIcon name="picture_as_pdf" />;
+  if (mimeType && mimeType.startsWith("video/")) return <M3eIcon name="video_file" />;
+  if (mimeType && mimeType.startsWith("audio/")) return <M3eIcon name="audio_file" />;
+  return <M3eIcon name="insert_drive_file" />;
+}
+
+function ProfileAvatar({ src, alt = "", children }) {
+  return (
+    <M3eAvatar>
+      {src ? <img src={src} alt={alt} /> : children}
+    </M3eAvatar>
+  );
 }
 
 function DismissibleAlert({ severity, onClose, children }) {
+  const variant = severity === "error" ? "error" : severity === "info" ? "primary" : severity === "warning" ? "secondary" : "tertiary";
+  const icon = severity === "error" ? "error" : severity === "warning" ? "warning" : severity === "success" ? "check_circle" : "info";
   return (
-    <Alert
-      severity={severity}
-      action={
-        <Tooltip title="Close">
-          <IconButton
-            aria-label="Close"
-            color="inherit"
-            size="small"
-            onClick={onClose}
-          >
-            <Close fontSize="inherit" />
-          </IconButton>
-        </Tooltip>
-      }
-    >
+    <M3eCallout variant={variant}>
+      <M3eIcon slot="icon" name={icon} />
       {children}
-    </Alert>
+      {onClose ? (
+        <M3eIconButton aria-label="Close" onClick={onClose}>
+          <M3eIcon name="close" />
+        </M3eIconButton>
+      ) : null}
+    </M3eCallout>
   );
 }
 
 function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, publicPage = false }) {
-  const [accountAnchor, setAccountAnchor] = useState(null);
-  const accountMenuOpen = Boolean(accountAnchor);
-
-  function closeAccountMenu() {
-    setAccountAnchor(null);
-  }
-
-  function handleSignOut() {
-    closeAccountMenu();
-    onSignOut?.();
-  }
-
-  function handleProfile() {
-    closeAccountMenu();
-    onProfile?.();
-  }
-
+  const menuId = "filelink-account-menu";
   return (
-    <AppBar position="static" color="default" elevation={0}>
-      <Toolbar>
+    <>
+      <M3eAppBar>
         {publicPage ? (
-          <IconButton
-            edge="start"
-            color="inherit"
-            aria-label="Back to FileLink"
-            onClick={onHome}
-            sx={{ mr: 1 }}
-          >
-            <ArrowBack />
-          </IconButton>
+          <M3eIconButton slot="leading" aria-label="Back to FileLink" onClick={onHome}>
+            <M3eIcon name="arrow_back" />
+          </M3eIconButton>
         ) : null}
-        <Typography
-          variant="h6"
-          component="button"
-          onClick={onHome}
-          sx={{
-            border: 0,
-            padding: 0,
-            background: "none",
-            color: "inherit",
-            cursor: "pointer",
-            font: "inherit",
-            fontWeight: 600,
-          }}
-        >
-          FileLink
-        </Typography>
-        <Box sx={{ flexGrow: 1 }} />
+        <span slot="title">FileLink</span>
+        {session && publicPage ? (
+          <M3eButton slot="trailing" onClick={onHome}>My files</M3eButton>
+        ) : null}
         {session ? (
-          <Stack direction="row" spacing={1} alignItems="center">
-            {publicPage ? (
-              <Button color="inherit" onClick={onHome}>
-                My files
-              </Button>
-            ) : null}
-            <Tooltip title="Account">
-              <IconButton
-                color="inherit"
-                aria-label="Account menu"
-                aria-controls={accountMenuOpen ? "filelink-account-menu" : undefined}
-                aria-haspopup="true"
-                aria-expanded={accountMenuOpen ? "true" : undefined}
-                onClick={(event) => setAccountAnchor(event.currentTarget)}
-              >
-                {profile?.avatar_path ? (
-                  <MuiAvatar
-                    src={profilePhotoUrl(profile.avatar_path)}
-                    alt="Profile photo"
-                    sx={{ width: 28, height: 28 }}
-                  />
-                ) : (
-                  <AccountCircle />
-                )}
-              </IconButton>
-            </Tooltip>
-            <Menu
-              id="filelink-account-menu"
-              anchorEl={accountAnchor}
-              open={accountMenuOpen}
-              onClose={closeAccountMenu}
-              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-              transformOrigin={{ vertical: "top", horizontal: "right" }}
-            >
-              {profile ? (
-                <Box sx={{ px: 2, py: 1.5 }}>
-                  <Stack direction="row" spacing={1.25} alignItems="center">
-                    <MuiAvatar
-                      src={profilePhotoUrl(profile.avatar_path)}
-                      alt=""
-                      sx={{ width: 38, height: 38 }}
-                    >
-                      {(profile.display_name || profile.username || "U").slice(0, 1).toUpperCase()}
-                    </MuiAvatar>
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="subtitle2" noWrap>
-                        {profile.display_name}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap>
-                        @{profile.username}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Box>
-              ) : null}
-              <Box sx={{ px: 2, py: 1, maxWidth: 280 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                  {session.user.email}
-                </Typography>
-              </Box>
-              {profile && onProfile ? (
-                <MenuItem onClick={handleProfile}>
-                  <ListItemIcon>
-                    <AccountCircle fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>Your profile</ListItemText>
-                </MenuItem>
-              ) : null}
-              <Divider />
-              <MenuItem onClick={handleSignOut}>
-                <ListItemIcon>
-                  <Logout fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Sign out</ListItemText>
-              </MenuItem>
-            </Menu>
-          </Stack>
+          <M3eIconButton slot="trailing" aria-label="Account menu">
+            <M3eMenuTrigger for={menuId}>
+              {profile?.avatar_path ? (
+                <ProfileAvatar src={profilePhotoUrl(profile.avatar_path)} alt="Profile photo" />
+              ) : (
+                <M3eIcon name="account_circle" />
+              )}
+            </M3eMenuTrigger>
+          </M3eIconButton>
         ) : publicPage ? (
-          <Button color="inherit" onClick={onSignIn || onHome}>
-            Sign in
-          </Button>
+          <M3eButton slot="trailing" onClick={onSignIn || onHome}>Sign in</M3eButton>
         ) : null}
-      </Toolbar>
-    </AppBar>
+      </M3eAppBar>
+      {session ? (
+        <M3eMenu id={menuId}>
+          {profile ? (
+            <M3eMenuItem disabled>
+              {profile.display_name} · @{profile.username}
+              <span slot="supporting-text">{session.user.email}</span>
+            </M3eMenuItem>
+          ) : (
+            <M3eMenuItem disabled>{session.user.email}</M3eMenuItem>
+          )}
+          {profile && onProfile ? (
+            <M3eMenuItem onClick={onProfile}>
+              <M3eIcon slot="icon" name="account_circle" />
+              Your profile
+            </M3eMenuItem>
+          ) : null}
+          <M3eMenuGap />
+          <M3eMenuItem onClick={onSignOut}>
+            <M3eIcon slot="icon" name="logout" />
+            Sign out
+          </M3eMenuItem>
+        </M3eMenu>
+      ) : null}
+    </>
   );
 }
+
 
 function AuthPage({ onSignedIn }) {
   const [mode, setMode] = useState("signin");
@@ -355,93 +261,71 @@ function AuthPage({ onSignedIn }) {
   return (
     <>
       <AppHeader onHome={() => { window.location.hash = ""; }} />
-      <Container className="app-main auth-main">
-        <Paper variant="outlined" className="auth-panel">
-          <Stack spacing={2.5}>
-            <Box>
-              <Typography variant="h5" component="h1" gutterBottom>
-                {isRecover ? "Reset your password" : isSignup ? "Create your account" : "Sign in"}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {isRecover
-                  ? "We'll email you a link to choose a new password."
-                  : "Upload files and share them with a link."}
-              </Typography>
-            </Box>
-
-            {error ? <Alert severity="error">{error}</Alert> : null}
-            {message ? <Alert severity="success">{message}</Alert> : null}
-
-            <Box component="form" onSubmit={submit}>
-              <Stack spacing={2}>
-                <TextField
-                  label="Email address"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                  fullWidth
-                />
-                {!isRecover ? (
-                  <TextField
-                    label="Password"
-                    type="password"
-                    autoComplete={isSignup ? "new-password" : "current-password"}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                    fullWidth
-                  />
-                ) : null}
-                <Button
-                  type="submit"
-                  variant="contained"
-                  size="large"
-                  disabled={busy}
-                  fullWidth
-                  startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
-                >
-                  {busy
-                    ? "Please wait…"
-                    : isRecover
-                      ? "Send reset link"
-                      : isSignup
-                        ? "Create account"
-                        : "Sign in"}
-                </Button>
-              </Stack>
-            </Box>
-
-            <Divider />
-            {isRecover ? (
-              <Button onClick={() => { setMode("signin"); setMessage(""); setError(""); }}>
-                Back to sign in
-              </Button>
-            ) : (
-              <Stack spacing={0.5}>
-                <Button
-                  onClick={() => {
-                    setMode(isSignup ? "signin" : "signup");
-                    setMessage("");
-                    setError("");
-                  }}
-                >
-                  {isSignup ? "Already have an account? Sign in" : "Create an account"}
-                </Button>
-                {!isSignup ? (
-                  <Button
-                    color="inherit"
-                    onClick={() => { setMode("recover"); setMessage(""); setError(""); }}
-                  >
-                    Forgot password?
-                  </Button>
-                ) : null}
-              </Stack>
-            )}
-          </Stack>
-        </Paper>
-      </Container>
+      <M3eContentPane>
+        <M3eCard>
+          <M3eHeading slot="header" variant="headline" size="medium" level="1">
+            {isRecover ? "Reset your password" : isSignup ? "Create your account" : "Sign in"}
+          </M3eHeading>
+          <p slot="header">
+            {isRecover
+              ? "We'll email you a link to choose a new password."
+              : "Upload files and share them with a link."}
+          </p>
+          {error ? <DismissibleAlert severity="error">{error}</DismissibleAlert> : null}
+          {message ? <DismissibleAlert severity="success">{message}</DismissibleAlert> : null}
+          <form onSubmit={submit}>
+            <M3eTextField
+              label="Email address"
+              type="email"
+              autocomplete="email"
+              value={email}
+              onInput={(event) => setEmail(event.currentTarget.value)}
+              required
+            />
+            {!isRecover ? (
+              <M3eTextField
+                label="Password"
+                type="password"
+                autocomplete={isSignup ? "new-password" : "current-password"}
+                password-toggle
+                value={password}
+                onInput={(event) => setPassword(event.currentTarget.value)}
+                required
+              />
+            ) : null}
+            <M3eButton type="submit" variant="filled" disabled={busy}>
+              {busy
+                ? "Please wait…"
+                : isRecover
+                  ? "Send reset link"
+                  : isSignup
+                    ? "Create account"
+                    : "Sign in"}
+            </M3eButton>
+          </form>
+          <M3eDivider />
+          {isRecover ? (
+            <M3eButton onClick={() => { setMode("signin"); setMessage(""); setError(""); }}>
+              Back to sign in
+            </M3eButton>
+          ) : (
+            <>
+              <M3eButton onClick={() => {
+                setMode(isSignup ? "signin" : "signup");
+                setMessage("");
+                setError("");
+              }}>
+                {isSignup ? "Already have an account? Sign in" : "Create an account"}
+              </M3eButton>
+              {!isSignup ? (
+                <M3eButton onClick={() => { setMode("recover"); setMessage(""); setError(""); }}>
+                  Forgot password?
+                </M3eButton>
+              ) : null}
+            </>
+          )}
+        </M3eCard>
+      </M3eContentPane>
     </>
   );
 }
@@ -476,40 +360,36 @@ function PasswordRecoveryDialog({ open, onClose }) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <Box component="form" onSubmit={submit}>
-        <DialogTitle>Choose a new password</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {error ? <Alert severity="error">{error}</Alert> : null}
-            <TextField
-              label="New password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              fullWidth
-            />
-            <TextField
-              label="Confirm new password"
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              required
-              fullWidth
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy}>
+    <M3eDialog open={open} dismissible onCancel={onClose} onClosed={onClose}>
+      <span slot="header">Choose a new password</span>
+      <form onSubmit={submit}>
+        {error ? <DismissibleAlert severity="error">{error}</DismissibleAlert> : null}
+        <M3eTextField
+          label="New password"
+          type="password"
+          autocomplete="new-password"
+          password-toggle
+          value={password}
+          onInput={(event) => setPassword(event.currentTarget.value)}
+          required
+        />
+        <M3eTextField
+          label="Confirm new password"
+          type="password"
+          autocomplete="new-password"
+          password-toggle
+          value={confirm}
+          onInput={(event) => setConfirm(event.currentTarget.value)}
+          required
+        />
+        <div slot="actions" end>
+          <M3eButton onClick={onClose} disabled={busy}>Cancel</M3eButton>
+          <M3eButton type="submit" variant="filled" disabled={busy}>
             {busy ? "Saving…" : "Save password"}
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
+          </M3eButton>
+        </div>
+      </form>
+    </M3eDialog>
   );
 }
 
@@ -714,248 +594,129 @@ function Dashboard({ session, profile, onProfile, onSignOut }) {
         onSignOut={onSignOut}
         onHome={() => { window.location.hash = ""; }}
       />
-      <Container className="app-main">
-        <Stack spacing={3}>
-          <Box>
-            <Typography variant="h4" component="h1" gutterBottom>
-              Your files
-            </Typography>
-            <Typography variant="body1" color="text.secondary">
-              Upload a file and share its unique link with anyone.
-            </Typography>
-          </Box>
+      <M3eContentPane>
+        <M3eHeading variant="headline" size="large" level="1">Your files</M3eHeading>
+        <p>Upload a file and share its unique link with anyone.</p>
 
-          {notice ? <DismissibleAlert severity="success" onClose={() => setNotice("")}>{notice}</DismissibleAlert> : null}
-          {error ? <DismissibleAlert severity="error" onClose={() => setError("")}>{error}</DismissibleAlert> : null}
+        {notice ? <DismissibleAlert severity="success" onClose={() => setNotice("")}>{notice}</DismissibleAlert> : null}
+        {error ? <DismissibleAlert severity="error" onClose={() => setError("")}>{error}</DismissibleAlert> : null}
 
-          <Paper
-            variant="outlined"
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={onDrop}
-            sx={{ p: { xs: 2, sm: 3 } }}
-          >
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              alignItems={{ xs: "stretch", sm: "center" }}
-            >
-              <Box sx={{ flexGrow: 1 }}>
-                <Typography variant="h6">Upload files</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Any file type. Up to 50 MiB per file. You can also drag files here.
-                </Typography>
-                {uploading ? (
-                  <Box sx={{ mt: 1.5 }}>
-                    <Typography variant="body2" color="text.secondary" gutterBottom>
-                      {uploadStatus}
-                    </Typography>
-                    <LinearProgress />
-                  </Box>
-                ) : null}
-              </Box>
-              <input
-                ref={inputRef}
-                type="file"
-                multiple
-                hidden
-                onChange={onInputChange}
-              />
-              <Button
-                variant="contained"
-                startIcon={<CloudUploadOutlined />}
-                onClick={() => inputRef.current?.click()}
-                disabled={uploading}
-              >
-                Select files
-              </Button>
-            </Stack>
-          </Paper>
-
-          <Box>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-              <Typography variant="h6">Uploaded files</Typography>
-              <Button onClick={loadFiles} disabled={loading || uploading} size="small">
-                Refresh
-              </Button>
-            </Stack>
-
-            <TableContainer component={Paper} variant="outlined">
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>File</TableCell>
-                    <TableCell>Size</TableCell>
-                    <TableCell>Uploaded</TableCell>
-                    <TableCell align="right">Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {loading ? (
-                    <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 5 }}>
-                        <CircularProgress size={26} />
-                      </TableCell>
-                    </TableRow>
-                  ) : files.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 5 }}>
-                        <Stack spacing={1} alignItems="center">
-                          <InsertDriveFileOutlined color="disabled" fontSize="large" />
-                          <Typography color="text.secondary">You haven't uploaded any files yet.</Typography>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    files.map((file) => (
-                      <TableRow key={file.id} hover>
-                        <TableCell sx={{ minWidth: 180, maxWidth: 360 }}>
-                          <Stack direction="row" spacing={1.25} alignItems="center">
-                            <FileTypeIcon mimeType={file.mime_type} />
-                            <Box sx={{ minWidth: 0 }}>
-                              <Button
-                                color="inherit"
-                                onClick={() => { window.location.hash = "/file/" + file.share_id; }}
-                                sx={{
-                                  justifyContent: "flex-start",
-                                  minWidth: 0,
-                                  maxWidth: "100%",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                  textTransform: "none",
-                                  p: 0,
-                                }}
-                                title={file.filename}
-                              >
-                                {file.filename}
-                              </Button>
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                {file.is_private ? "Private" : "Anyone with link"} · {file.comments_enabled === false ? "Comments off" : "Comments on"}
-                              </Typography>
-                            </Box>
-                          </Stack>
-                        </TableCell>
-                        <TableCell>{formatBytes(file.size_bytes)}</TableCell>
-                        <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(file.created_at)}</TableCell>
-                        <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                          <Tooltip title="File settings">
-                            <IconButton
-                              aria-label={"Settings for " + file.filename}
-                              onClick={() => openFileSettings(file)}
-                              size="small"
-                            >
-                              <SettingsOutlined fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Copy link">
-                            <IconButton
-                              aria-label={"Copy link for " + file.filename}
-                              onClick={() => copyLink(file)}
-                              size="small"
-                            >
-                              <ContentCopyOutlined fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Delete file">
-                            <IconButton
-                              aria-label={"Delete " + file.filename}
-                              onClick={() => setDeleteTarget(file)}
-                              size="small"
-                            >
-                              <Delete fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Box>
-          <Typography variant="caption" color="text.secondary">
-            Public files can be opened by anyone with their link. Private files can only be opened by you. Your dashboard and file list remain private.
-          </Typography>
-        </Stack>
-      </Container>
-
-      <Dialog
-        open={Boolean(settingsTarget)}
-        onClose={() => !savingSettings && setSettingsTarget(null)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>File settings</DialogTitle>
-        <DialogContent>
-          {settingsTarget && settingsDraft ? (
-            <Stack spacing={2.5} sx={{ pt: 1 }}>
-              <Box>
-                <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-                  {settingsTarget.filename}
-                </Typography>
-              </Box>
-              <Box>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={settingsDraft.is_private}
-                      onChange={(event) => setSettingsDraft((current) => ({
-                        ...current,
-                        is_private: event.target.checked,
-                      }))}
-                      disabled={savingSettings}
-                    />
-                  }
-                  label="Private file"
-                />
-                <Typography variant="body2" color="text.secondary">
-                  Only you can open this file. Its public share link and previously issued file URLs will stop working.
-                </Typography>
-              </Box>
-              <Divider />
-              <Box>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={settingsDraft.comments_enabled}
-                      onChange={(event) => setSettingsDraft((current) => ({
-                        ...current,
-                        comments_enabled: event.target.checked,
-                      }))}
-                      disabled={savingSettings}
-                    />
-                  }
-                  label="Allow comments"
-                />
-                <Typography variant="body2" color="text.secondary">
-                  When turned off, visitors cannot post new comments. Existing comments remain visible.
-                </Typography>
-              </Box>
-            </Stack>
+        <M3eCard>
+          <M3eHeading slot="header" variant="title" size="large" level="2">Upload files</M3eHeading>
+          <p slot="header">Any file type. Up to 50 MiB per file. You can also drag files here.</p>
+          {uploading ? (
+            <>
+              <p>{uploadStatus}</p>
+              <M3eLinearProgressIndicator mode="indeterminate" />
+            </>
           ) : null}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSettingsTarget(null)} disabled={savingSettings}>
-            Cancel
-          </Button>
-          <Button variant="contained" onClick={saveFileSettings} disabled={savingSettings || !settingsDraft}>
-            {savingSettings ? "Saving…" : "Save"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <input ref={inputRef} type="file" multiple hidden onChange={onInputChange} />
+          <M3eButton variant="filled" onClick={() => inputRef.current?.click()} disabled={uploading}>
+            <M3eIcon slot="icon" name="cloud_upload" />
+            Select files
+          </M3eButton>
+        </M3eCard>
 
-      <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete file?</DialogTitle>
-        <DialogContent>
-          <Typography>
-            {deleteTarget ? "Are you sure you want to permanently delete " + deleteTarget.filename + "?" : ""}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={deleteFile}>Delete</Button>
-        </DialogActions>
-      </Dialog>
+        <M3eHeading variant="title" size="large" level="2">Uploaded files</M3eHeading>
+        <M3eButton onClick={loadFiles} disabled={loading || uploading}>Refresh</M3eButton>
+
+        {loading ? (
+          <M3eCircularProgressIndicator indeterminate aria-label="Loading files" />
+        ) : files.length === 0 ? (
+          <M3eCallout>
+            <M3eIcon slot="icon" name="insert_drive_file" />
+            You haven't uploaded any files yet.
+          </M3eCallout>
+        ) : (
+          <M3eList>
+            {files.map((file) => (
+              <M3eListItem key={file.id}>
+                <M3eIcon slot="leading" name={
+                  file.mime_type?.startsWith("image/") ? "image" :
+                  file.mime_type === "application/pdf" ? "picture_as_pdf" :
+                  file.mime_type?.startsWith("audio/") ? "audio_file" :
+                  file.mime_type?.startsWith("video/") ? "video_file" : "insert_drive_file"
+                } />
+                <span slot="overline">{formatBytes(file.size_bytes)} · {formatDate(file.created_at)}</span>
+                <M3eButton href={"#/file/" + file.share_id}>{file.filename}</M3eButton>
+                <span slot="supporting-text">
+                  {file.is_private ? "Private" : "Anyone with link"} · {file.comments_enabled === false ? "Comments off" : "Comments on"}
+                </span>
+                <span slot="trailing">
+                  <M3eIconButton aria-label={"Settings for " + file.filename} title="File settings" onClick={() => openFileSettings(file)}>
+                    <M3eIcon name="settings" />
+                  </M3eIconButton>
+                  <M3eIconButton aria-label={"Copy link for " + file.filename} title="Copy link" onClick={() => copyLink(file)}>
+                    <M3eIcon name="content_copy" />
+                  </M3eIconButton>
+                  <M3eIconButton aria-label={"Delete " + file.filename} title="Delete file" onClick={() => setDeleteTarget(file)}>
+                    <M3eIcon name="delete" />
+                  </M3eIconButton>
+                </span>
+              </M3eListItem>
+            ))}
+          </M3eList>
+        )}
+
+        <p>
+          Public files can be opened by anyone with their link. Private files can only be opened by you.
+          Your dashboard and file list remain private.
+        </p>
+      </M3eContentPane>
+
+      <M3eDialog
+        open={Boolean(settingsTarget)}
+        dismissible
+        onCancel={() => !savingSettings && setSettingsTarget(null)}
+        onClosed={() => !savingSettings && setSettingsTarget(null)}
+      >
+        <span slot="header">File settings</span>
+        {settingsTarget && settingsDraft ? (
+          <>
+            <p>{settingsTarget.filename}</p>
+            <label>
+              <M3eSwitch
+                checked={settingsDraft.is_private}
+                onChange={(event) => setSettingsDraft((current) => ({
+                  ...current,
+                  is_private: event.currentTarget.checked,
+                }))}
+                disabled={savingSettings}
+              />
+              Private file
+            </label>
+            <p>Only you can open this file. Its public share link and previously issued file URLs will stop working.</p>
+            <M3eDivider />
+            <label>
+              <M3eSwitch
+                checked={settingsDraft.comments_enabled}
+                onChange={(event) => setSettingsDraft((current) => ({
+                  ...current,
+                  comments_enabled: event.currentTarget.checked,
+                }))}
+                disabled={savingSettings}
+              />
+              Allow comments
+            </label>
+            <p>When turned off, visitors cannot post new comments. Existing comments remain visible.</p>
+          </>
+        ) : null}
+        <div slot="actions" end>
+          <M3eButton onClick={() => setSettingsTarget(null)} disabled={savingSettings}>Cancel</M3eButton>
+          <M3eButton variant="filled" onClick={saveFileSettings} disabled={savingSettings || !settingsDraft}>
+            {savingSettings ? "Saving…" : "Save"}
+          </M3eButton>
+        </div>
+      </M3eDialog>
+
+      <M3eDialog open={Boolean(deleteTarget)} dismissible onCancel={() => setDeleteTarget(null)} onClosed={() => setDeleteTarget(null)}>
+        <span slot="header">Delete file?</span>
+        <p>{deleteTarget ? "Are you sure you want to permanently delete " + deleteTarget.filename + "?" : ""}</p>
+        <div slot="actions" end>
+          <M3eButton onClick={() => setDeleteTarget(null)}>Cancel</M3eButton>
+          <M3eButton variant="filled" onClick={deleteFile}>Delete</M3eButton>
+        </div>
+      </M3eDialog>
     </>
   );
 }
@@ -1168,214 +929,92 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
     }
   }
 
+
   function previewContent() {
     if (mimeType.startsWith("image/") && mimeType !== "image/svg+xml") {
-      return (
-        <Box sx={{ textAlign: "center", p: 2 }}>
-          <Box component="img" src={fileUrl} alt={file.filename} className="file-preview" />
-        </Box>
-      );
+      return <img src={fileUrl} alt={file.filename} width="100%" />;
     }
     if (mimeType === "application/pdf") {
-      return (
-        <Box
-          component="iframe"
-          title={file.filename}
-          src={fileUrl}
-          sx={{ width: "100%", height: "72vh", border: 0 }}
-        />
-      );
+      return <iframe title={file.filename} src={fileUrl} width="100%" height="720" />;
     }
     if (mimeType.startsWith("video/")) {
-      return <Box component="video" src={fileUrl} controls className="file-preview" sx={{ width: "100%" }} />;
+      return <video src={fileUrl} controls width="100%" />;
     }
     if (mimeType.startsWith("audio/")) {
-      return <Box component="audio" src={fileUrl} controls sx={{ width: "100%" }} />;
+      return <audio src={fileUrl} controls />;
     }
     if (canShowText && previewText) {
-      return (
-        <Box component="pre" className="text-preview">
-          {previewText}
-        </Box>
-      );
+      return <pre>{previewText}</pre>;
     }
     return (
-      <Box sx={{ p: 4, textAlign: "center" }}>
-        <FileTypeIcon mimeType={mimeType} />
-        <Typography sx={{ mt: 1 }} color="text.secondary">
-          Preview isn't available for this file type. You can download the original file.
-        </Typography>
-      </Box>
+      <M3eCallout>
+        <M3eIcon slot="icon" name="insert_drive_file" />
+        Preview isn't available for this file type. You can download the original file.
+      </M3eCallout>
     );
   }
 
-  function renderComment(comment, depth = 0) {
+  function renderComment(comment) {
     return (
-      <Box
-        key={comment.id}
-        sx={{
-          ...(depth > 0 ? { ml: { xs: 1, sm: 2 }, pl: 1.5, borderLeft: 2, borderColor: "divider" } : {}),
-        }}
-      >
-        <Stack direction="row" spacing={1.25} alignItems="flex-start">
-          <MuiAvatar
-            src={comment.avatar_url || undefined}
-            alt=""
-            sx={{ width: 36, height: 36, fontSize: 14, flexShrink: 0 }}
-          >
-            {(comment.display_name || comment.username || "U").slice(0, 1).toUpperCase()}
-          </MuiAvatar>
-          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={{ xs: 0, sm: 1 }}
-              alignItems={{ xs: "flex-start", sm: "baseline" }}
-            >
-              <Typography
-                variant="subtitle2"
-                component={comment.username ? "button" : "span"}
-                onClick={comment.username ? () => {
-                  window.location.hash = "/user/" + encodeURIComponent(comment.username);
-                } : undefined}
-                sx={comment.username ? {
-                  border: 0,
-                  p: 0,
-                  background: "none",
-                  color: "inherit",
-                  cursor: "pointer",
-                  font: "inherit",
-                  fontWeight: 600,
-                  textAlign: "left",
-                  "&:hover": { textDecoration: "underline" },
-                } : undefined}
-              >
-                {comment.display_name || comment.author_label}
-              </Typography>
-              {comment.username ? (
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  component="button"
-                  onClick={() => {
-                    window.location.hash = "/user/" + encodeURIComponent(comment.username);
-                  }}
-                  sx={{
-                    border: 0,
-                    p: 0,
-                    background: "none",
-                    color: "text.secondary",
-                    cursor: "pointer",
-                    font: "inherit",
-                    "&:hover": { textDecoration: "underline" },
-                  }}
-                >
-                  @{comment.username}
-                </Typography>
-              ) : null}
-              <Typography variant="caption" color="text.secondary">
-                {formatDate(comment.created_at)}
-                {comment.author_label === "File owner" ? " · File owner" : ""}
-              </Typography>
-            </Stack>
-            <Typography
-              variant="body2"
-              sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", mt: 0.5 }}
-            >
-              {comment.body}
-            </Typography>
-          </Box>
-        </Stack>
-
-        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25, ml: 5.5 }}>
-          {file.comments_enabled !== false ? (
-            <Button
-              size="small"
-              color="inherit"
-              onClick={() => {
+      <M3eList key={comment.id}>
+        <M3eListItem>
+          <span slot="leading">
+            <ProfileAvatar src={comment.avatar_url || undefined}>
+              {(comment.display_name || comment.username || "U").slice(0, 1).toUpperCase()}
+            </ProfileAvatar>
+          </span>
+          <span slot="overline">
+            {comment.display_name || comment.author_label}
+            {comment.username ? " · @" + comment.username : ""}
+          </span>
+          {comment.body}
+          <span slot="supporting-text">
+            {formatDate(comment.created_at)}
+            {comment.author_label === "File owner" ? " · File owner" : ""}
+          </span>
+          <span slot="trailing">
+            {file.comments_enabled !== false ? (
+              <M3eButton onClick={() => {
                 if (!session) {
                   window.location.hash = "/signin?return=" + encodeURIComponent("/file/" + shareId);
                   return;
                 }
                 setReplyTarget(comment.id);
                 setReplyBody("");
-              }}
-            >
-              Reply
-            </Button>
-          ) : null}
-          {comment.can_delete ? (
-            <Tooltip title="Delete comment">
-              <IconButton
-                size="small"
-                aria-label="Delete comment"
-                onClick={() => setCommentToDelete(comment)}
-                sx={{
-                  width: 32,
-                  height: 32,
-                  minWidth: 32,
-                  minHeight: 32,
-                  p: 0,
-                  flexShrink: 0,
-                  borderRadius: "50%",
-                  aspectRatio: "1 / 1",
-                }}
-              >
-                <Delete fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          ) : null}
-        </Stack>
-
+              }}>Reply</M3eButton>
+            ) : null}
+            {comment.can_delete ? (
+              <M3eIconButton aria-label="Delete comment" title="Delete comment" onClick={() => setCommentToDelete(comment)}>
+                <M3eIcon name="delete" />
+              </M3eIconButton>
+            ) : null}
+          </span>
+        </M3eListItem>
         {replyTarget === comment.id && session ? (
-          <Box
-            component="form"
-            onSubmit={(event) => submitComment(event, comment.id)}
-            sx={{ mt: 1, ml: 5.5 }}
-          >
-            <Stack spacing={1} alignItems="flex-start">
-              <TextField
-                label={"Reply to " + (comment.display_name || comment.username || "comment")}
-                placeholder="Write a reply…"
-                value={replyBody}
-                onChange={(event) => setReplyBody(event.target.value.slice(0, 3000))}
-                multiline
-                minRows={2}
-                maxRows={5}
-                fullWidth
-                helperText={replyBody.length + "/3000"}
-                autoFocus
-              />
-              <Stack direction="row" spacing={1}>
-                <Button
-                  type="submit"
-                  size="small"
-                  variant="contained"
-                  disabled={!replyBody.trim() || postingComment}
-                >
-                  {postingComment ? "Posting…" : "Post reply"}
-                </Button>
-                <Button
-                  size="small"
-                  color="inherit"
-                  disabled={postingComment}
-                  onClick={() => {
-                    setReplyTarget(null);
-                    setReplyBody("");
-                  }}
-                >
-                  Cancel
-                </Button>
-              </Stack>
-            </Stack>
-          </Box>
+          <form onSubmit={(event) => submitComment(event, comment.id)}>
+            <M3eTextarea
+              label={"Reply to " + (comment.display_name || comment.username || "comment")}
+              placeholder="Write a reply…"
+              value={replyBody}
+              rows={2}
+              maxlength={3000}
+              onInput={(event) => setReplyBody(event.currentTarget.value.slice(0, 3000))}
+            />
+            <M3eButton type="submit" variant="filled" disabled={!replyBody.trim() || postingComment}>
+              {postingComment ? "Posting…" : "Post reply"}
+            </M3eButton>
+            <M3eButton disabled={postingComment} onClick={() => {
+              setReplyTarget(null);
+              setReplyBody("");
+            }}>Cancel</M3eButton>
+          </form>
         ) : null}
-
         {comment.replies.length > 0 ? (
-          <Stack spacing={1.75} sx={{ mt: 1.5 }}>
-            {comment.replies.map((reply) => renderComment(reply, depth + 1))}
-          </Stack>
+          <M3eList>
+            {comment.replies.map((reply) => renderComment(reply))}
+          </M3eList>
         ) : null}
-      </Box>
+      </M3eList>
     );
   }
 
@@ -1392,220 +1031,112 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
         }}
         onSignOut={() => supabase.auth.signOut()}
       />
-      <Container className="app-main">
+      <M3eContentPane>
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-            <CircularProgress />
-          </Box>
+          <M3eCircularProgressIndicator indeterminate aria-label="Loading file" />
         ) : error ? (
-          <Stack spacing={2} alignItems="flex-start">
-            <Alert severity="error">{error}</Alert>
-            <Button onClick={() => { window.location.hash = ""; }}>Go to FileLink</Button>
-          </Stack>
+          <>
+            <DismissibleAlert severity="error">{error}</DismissibleAlert>
+            <M3eButton onClick={() => { window.location.hash = ""; }}>Go to FileLink</M3eButton>
+          </>
         ) : file ? (
-          <Stack spacing={2.5}>
-            <Box>
-              <Typography variant="h5" component="h1" sx={{ overflowWrap: "anywhere" }}>
-                {file.filename}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {formatBytes(file.size_bytes)} · {mimeType} · Uploaded {formatDate(file.created_at)}
-              </Typography>
-              <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mt: 1.5 }}>
-                <MuiAvatar
-                  src={file.uploader?.avatar_url || undefined}
-                  alt=""
-                  sx={{ width: 36, height: 36, fontSize: 14 }}
-                >
-                  {(file.uploader?.display_name || file.uploader?.username || "U").slice(0, 1).toUpperCase()}
-                </MuiAvatar>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    Uploaded by
-                  </Typography>
-                  {file.uploader ? (
-                    <Stack direction="row" spacing={1} alignItems="baseline" flexWrap="wrap">
-                      <Typography
-                        variant="subtitle2"
-                        component="button"
-                        onClick={() => {
-                          window.location.hash = "/user/" + encodeURIComponent(file.uploader.username);
-                        }}
-                        sx={{
-                          border: 0,
-                          p: 0,
-                          background: "none",
-                          color: "inherit",
-                          cursor: "pointer",
-                          font: "inherit",
-                          fontWeight: 600,
-                          "&:hover": { textDecoration: "underline" },
-                        }}
-                      >
-                        {file.uploader.display_name}
-                      </Typography>
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        component="button"
-                        onClick={() => {
-                          window.location.hash = "/user/" + encodeURIComponent(file.uploader.username);
-                        }}
-                        sx={{
-                          border: 0,
-                          p: 0,
-                          background: "none",
-                          color: "text.secondary",
-                          cursor: "pointer",
-                          font: "inherit",
-                          "&:hover": { textDecoration: "underline" },
-                        }}
-                      >
-                        @{file.uploader.username}
-                      </Typography>
-                    </Stack>
-                  ) : (
-                    <Typography variant="subtitle2">FileLink member</Typography>
-                  )}
-                </Box>
-              </Stack>
-            </Box>
-            <Stack direction="row" spacing={1} flexWrap="wrap">
-              <Button
-                component="a"
-                href={downloadUrl}
-                variant="contained"
-                startIcon={<DownloadOutlined />}
-              >
-                Download
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<ContentCopyOutlined />}
-                onClick={copyLink}
-              >
-                Copy link
-              </Button>
-            </Stack>
+          <>
+            <M3eHeading variant="headline" size="large" level="1">{file.filename}</M3eHeading>
+            <p>{formatBytes(file.size_bytes)} · {mimeType} · Uploaded {formatDate(file.created_at)}</p>
+
+            <M3eList>
+              <M3eListItem>
+                <span slot="leading">
+                  <ProfileAvatar src={file.uploader?.avatar_url || undefined}>
+                    {(file.uploader?.display_name || file.uploader?.username || "U").slice(0, 1).toUpperCase()}
+                  </ProfileAvatar>
+                </span>
+                <span slot="overline">Uploaded by</span>
+                {file.uploader ? (
+                  <M3eButton onClick={() => {
+                    window.location.hash = "/user/" + encodeURIComponent(file.uploader.username);
+                  }}>{file.uploader.display_name} · @{file.uploader.username}</M3eButton>
+                ) : "FileLink member"}
+              </M3eListItem>
+            </M3eList>
+
+            <M3eButton variant="filled" href={downloadUrl}>
+              <M3eIcon slot="icon" name="download" />
+              Download
+            </M3eButton>
+            <M3eButton onClick={copyLink}>
+              <M3eIcon slot="icon" name="content_copy" />
+              Copy link
+            </M3eButton>
+
             {error ? <DismissibleAlert severity="error" onClose={() => setError("")}>{error}</DismissibleAlert> : null}
-            <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-              {previewContent()}
-            </Paper>
+            <M3eCard>{previewContent()}</M3eCard>
 
-            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-              <Stack spacing={2}>
-                <Box>
-                  <Typography variant="h6" component="h2">
-                    Comments ({commentCount})
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Discuss this file. Commenters' email addresses are never shown.
-                  </Typography>
-                </Box>
+            <M3eCard>
+              <M3eHeading variant="title" size="large" level="2">Comments ({commentCount})</M3eHeading>
+              <p>Discuss this file. Commenters' email addresses are never shown.</p>
 
-                {commentError ? (
-                  <DismissibleAlert severity="error" onClose={() => setCommentError("")}>
-                    {commentError}
-                  </DismissibleAlert>
-                ) : null}
+              {commentError ? (
+                <DismissibleAlert severity="error" onClose={() => setCommentError("")}>{commentError}</DismissibleAlert>
+              ) : null}
 
-                {file.comments_enabled === false ? (
-                  <Typography variant="body2" color="text.secondary">
-                    Comments are turned off by the file owner. Existing comments remain visible.
-                  </Typography>
-                ) : session ? (
-                  <Box component="form" onSubmit={submitComment}>
-                    <Stack spacing={1.5} alignItems="flex-start">
-                      <TextField
-                        label="Write a comment"
-                        placeholder="Add to the conversation…"
-                        value={commentBody}
-                        onChange={(event) => setCommentBody(event.target.value.slice(0, 3000))}
-                        multiline
-                        minRows={2}
-                        maxRows={6}
-                        fullWidth
-                        helperText={commentBody.length + "/3000"}
-                      />
-                      <Button
-                        type="submit"
-                        variant="contained"
-                        disabled={!commentBody.trim() || postingComment}
-                        startIcon={postingComment ? <CircularProgress size={18} color="inherit" /> : null}
-                      >
-                        {postingComment ? "Posting…" : "Post comment"}
-                      </Button>
-                    </Stack>
-                  </Box>
-                ) : (
-                  <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "stretch", sm: "center" }} spacing={1}>
-                    <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
-                      Sign in with a FileLink account to leave a comment.
-                    </Typography>
-                    <Button
-                      variant="outlined"
-                      onClick={() => {
-                        window.location.hash = "/signin?return=" + encodeURIComponent("/file/" + shareId);
-                      }}
-                    >
-                      Sign in to comment
-                    </Button>
-                  </Stack>
-                )}
+              {file.comments_enabled === false ? (
+                <p>Comments are turned off by the file owner. Existing comments remain visible.</p>
+              ) : session ? (
+                <form onSubmit={(event) => submitComment(event)}>
+                  <M3eTextarea
+                    label="Write a comment"
+                    placeholder="Write a comment…"
+                    value={commentBody}
+                    rows={2}
+                    maxlength={3000}
+                    onInput={(event) => setCommentBody(event.currentTarget.value.slice(0, 3000))}
+                    required
+                  />
+                  <M3eButton type="submit" variant="filled" disabled={!commentBody.trim() || postingComment}>
+                    {postingComment ? "Posting…" : "Post comment"}
+                  </M3eButton>
+                </form>
+              ) : (
+                <M3eButton href={"#/signin?return=" + encodeURIComponent("/file/" + shareId)}>Sign in to comment</M3eButton>
+              )}
 
-                <Divider />
+              <M3eDivider />
+              {commentsLoading ? (
+                <M3eCircularProgressIndicator indeterminate aria-label="Loading comments" />
+              ) : commentThreads.length === 0 ? (
+                <p>No comments yet.</p>
+              ) : (
+                <M3eList>
+                  {commentThreads.map((comment) => renderComment(comment))}
+                </M3eList>
+              )}
+            </M3eCard>
 
-                {commentsLoading ? (
-                  <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
-                    <CircularProgress size={24} />
-                  </Box>
-                ) : comments.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    No comments yet.
-                  </Typography>
-                ) : (
-                  <Stack spacing={2}>
-                    {commentThreads.map((comment) => (
-                      <Box key={comment.id}>
-                        {renderComment(comment)}
-                        <Divider sx={{ mt: 2 }} />
-                      </Box>
-                    ))}
-                  </Stack>
-                )}
-              </Stack>
-            </Paper>
-
-            <Typography variant="caption" color="text.secondary">
+            <p>
               {file.is_private
                 ? "Private file. Only the owner can access it."
                 : "Shared with FileLink. Anyone with this link can access this file."}
-            </Typography>
-          </Stack>
+            </p>
+          </>
         ) : null}
-      </Container>
+      </M3eContentPane>
 
-      <Dialog
+      <M3eDialog
         open={Boolean(commentToDelete)}
-        onClose={() => !deletingComment && setCommentToDelete(null)}
-        maxWidth="xs"
-        fullWidth
+        dismissible
+        onCancel={() => !deletingComment && setCommentToDelete(null)}
+        onClosed={() => !deletingComment && setCommentToDelete(null)}
       >
-        <DialogTitle>Delete comment?</DialogTitle>
-        <DialogContent>
-          <Typography>
-            This comment will be permanently removed.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCommentToDelete(null)} disabled={deletingComment}>
-            Cancel
-          </Button>
-          <Button color="error" variant="contained" onClick={confirmDeleteComment} disabled={deletingComment}>
+        <span slot="header">Delete comment?</span>
+        <p>This comment will be permanently removed.</p>
+        <div slot="actions" end>
+          <M3eButton onClick={() => setCommentToDelete(null)} disabled={deletingComment}>Cancel</M3eButton>
+          <M3eButton variant="filled" onClick={confirmDeleteComment} disabled={deletingComment}>
             {deletingComment ? "Deleting…" : "Delete"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </M3eButton>
+        </div>
+      </M3eDialog>
     </>
   );
 }
@@ -1731,112 +1262,81 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
           if (!required) window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
         }}
       />
-      <Container className="app-main auth-main">
-        <Paper variant="outlined" className="auth-panel" sx={{ maxWidth: 520 }}>
-          <Stack spacing={2.5}>
-            <Box>
-              <Typography variant="h5" component="h1" gutterBottom>
-                {required ? "Create your FileLink profile" : "Your profile"}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {required
-                  ? "Before using FileLink, set up your public profile. You can change your display name, bio, and photo later."
-                  : "Your profile is visible to people who visit your FileLink profile or see your comments."}
-              </Typography>
-            </Box>
+      <M3eContentPane>
+        <M3eCard>
+          <M3eHeading slot="header" variant="headline" size="medium" level="1">
+            {required ? "Create your FileLink profile" : "Your profile"}
+          </M3eHeading>
+          <p slot="header">
+            {required
+              ? "Before using FileLink, set up your public profile. You can change your display name, bio, and photo later."
+              : "Your profile is visible to people who visit your FileLink profile or see your comments."}
+          </p>
 
-            {error ? <Alert severity="error">{error}</Alert> : null}
-            {cleanupWarning ? <Alert severity="warning">{cleanupWarning}</Alert> : null}
+          {error ? <DismissibleAlert severity="error">{error}</DismissibleAlert> : null}
+          {cleanupWarning ? <DismissibleAlert severity="warning">{cleanupWarning}</DismissibleAlert> : null}
 
-            <Box component="form" onSubmit={submit}>
-              <Stack spacing={2}>
-                <Stack direction="row" spacing={2} alignItems="center">
-                  <MuiAvatar
-                    src={photoPreview || undefined}
-                    alt="Profile photo preview"
-                    sx={{ width: 88, height: 88, fontSize: 30 }}
-                  >
-                    {(displayName || username || "U").slice(0, 1).toUpperCase()}
-                  </MuiAvatar>
-                  <Stack spacing={0.5} alignItems="flex-start">
-                    <Button component="label" variant="outlined" startIcon={<CloudUploadOutlined />} disabled={busy}>
-                      {photoFile || photoPreview ? "Change photo" : "Add profile photo"}
-                      <input
-                        hidden
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={choosePhoto}
-                      />
-                    </Button>
-                    {profile?.avatar_path || photoFile ? (
-                      <Button
-                        size="small"
-                        color="inherit"
-                        disabled={busy}
-                        onClick={() => {
-                          setPhotoFile(null);
-                          setRemovePhoto(true);
-                          setCleanupWarning("");
-                        }}
-                      >
-                        Remove photo
-                      </Button>
-                    ) : null}
-                    <Typography variant="caption" color="text.secondary">
-                      JPG, PNG, WebP, or GIF · 2 MiB maximum
-                    </Typography>
-                  </Stack>
-                </Stack>
+          <form onSubmit={submit}>
+            <ProfileAvatar src={photoPreview || undefined} alt="Profile photo preview">
+              {(displayName || username || "U").slice(0, 1).toUpperCase()}
+            </ProfileAvatar>
+            <label>
+              <M3eButton disabled={busy}>
+                <M3eIcon slot="icon" name="cloud_upload" />
+                {photoFile || photoPreview ? "Change photo" : "Add profile photo"}
+              </M3eButton>
+              <input
+                hidden
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={choosePhoto}
+              />
+            </label>
+            {profile?.avatar_path || photoFile ? (
+              <M3eButton disabled={busy} onClick={() => {
+                setPhotoFile(null);
+                setRemovePhoto(true);
+                setCleanupWarning("");
+              }}>Remove photo</M3eButton>
+            ) : null}
+            <p>JPG, PNG, WebP, or GIF · 2 MiB maximum</p>
 
-                <TextField
-                  label="Display name"
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value.slice(0, 40))}
-                  required
-                  fullWidth
-                  autoComplete="name"
-                  inputProps={{ maxLength: 40 }}
-                />
-                <TextField
-                  label="Username"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value.toLowerCase().slice(0, 24))}
-                  required
-                  disabled={Boolean(profile)}
-                  fullWidth
-                  autoComplete="username"
-                  inputProps={{ maxLength: 24, autoCapitalize: "none", spellCheck: false }}
-                  helperText={profile
-                    ? "Usernames cannot be changed after profile creation."
-                    : "3–24 characters. Lowercase letters, numbers, and underscores only."}
-                />
-                <TextField
-                  label="Bio"
-                  value={bio}
-                  onChange={(event) => setBio(event.target.value.slice(0, 240))}
-                  multiline
-                  minRows={3}
-                  maxRows={5}
-                  fullWidth
-                  helperText={bio.length + "/240"}
-                />
-                <Typography variant="caption" color="text.secondary">
-                  Signed in as {session.user.email}
-                </Typography>
-                <Button
-                  type="submit"
-                  variant="contained"
-                  size="large"
-                  disabled={busy}
-                  startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
-                >
-                  {busy ? "Saving…" : cleanupWarning ? "Retry cleanup" : required ? "Create profile" : "Save profile"}
-                </Button>
-              </Stack>
-            </Box>
-          </Stack>
-        </Paper>
-      </Container>
+            <M3eTextField
+              label="Display name"
+              value={displayName}
+              maxlength={40}
+              onInput={(event) => setDisplayName(event.currentTarget.value.slice(0, 40))}
+              required
+              autocomplete="name"
+            />
+            <M3eTextField
+              label="Username"
+              value={username}
+              maxlength={24}
+              onInput={(event) => setUsername(event.currentTarget.value.toLowerCase().slice(0, 24))}
+              required
+              disabled={Boolean(profile)}
+              autocomplete="username"
+              spellcheck="false"
+              hint-text={profile
+                ? "Usernames cannot be changed after profile creation."
+                : "3–24 characters. Lowercase letters, numbers, and underscores only."}
+            />
+            <M3eTextarea
+              label="Bio"
+              value={bio}
+              rows={3}
+              maxlength={240}
+              onInput={(event) => setBio(event.currentTarget.value.slice(0, 240))}
+              hint-text={bio.length + "/240"}
+            />
+            <p>Signed in as {session.user.email}</p>
+            <M3eButton type="submit" variant="filled" disabled={busy}>
+              {busy ? "Saving…" : cleanupWarning ? "Retry cleanup" : required ? "Create profile" : "Save profile"}
+            </M3eButton>
+          </form>
+        </M3eCard>
+      </M3eContentPane>
     </>
   );
 }
@@ -1877,48 +1377,30 @@ function PublicProfilePage({ username, session, profile, onProfile }) {
         publicPage
         onHome={() => { window.location.hash = ""; }}
       />
-      <Container className="app-main">
+      <M3eContentPane>
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-            <CircularProgress />
-          </Box>
+          <M3eCircularProgressIndicator indeterminate aria-label="Loading profile" />
         ) : error ? (
-          <Alert severity="error">{error}</Alert>
+          <DismissibleAlert severity="error">{error}</DismissibleAlert>
         ) : !userProfile ? (
-          <Alert severity="info">This FileLink profile could not be found.</Alert>
+          <DismissibleAlert severity="info">This FileLink profile could not be found.</DismissibleAlert>
         ) : (
-          <Paper variant="outlined" sx={{ maxWidth: 640, mx: "auto", p: { xs: 2.5, sm: 4 } }}>
-            <Stack spacing={2} alignItems="center" textAlign="center">
-              <MuiAvatar
-                src={profilePhotoUrl(userProfile.avatar_path) || undefined}
-                alt={userProfile.display_name}
-                sx={{ width: 112, height: 112, fontSize: 36 }}
-              >
-                {(userProfile.display_name || userProfile.username).slice(0, 1).toUpperCase()}
-              </MuiAvatar>
-              <Box>
-                <Typography variant="h5" component="h1">
-                  {userProfile.display_name}
-                </Typography>
-                <Typography color="text.secondary">
-                  @{userProfile.username}
-                </Typography>
-              </Box>
-              <Typography variant="body1" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {userProfile.bio || "This user hasn't added a bio yet."}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Member since {formatDate(userProfile.created_at)}
-              </Typography>
-            </Stack>
-          </Paper>
+          <M3eCard>
+            <ProfileAvatar src={profilePhotoUrl(userProfile.avatar_path) || undefined} alt={userProfile.display_name}>
+              {(userProfile.display_name || userProfile.username).slice(0, 1).toUpperCase()}
+            </ProfileAvatar>
+            <M3eHeading variant="headline" size="medium" level="1">{userProfile.display_name}</M3eHeading>
+            <p>@{userProfile.username}</p>
+            <p>{userProfile.bio || "This user hasn't added a bio yet."}</p>
+            <p>Member since {formatDate(userProfile.created_at)}</p>
+          </M3eCard>
         )}
-      </Container>
+      </M3eContentPane>
     </>
   );
 }
 
-export default function App() {
+function AppContent() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -2015,19 +1497,9 @@ export default function App() {
   const currentProfile =
     session && profileState.userId === session.user.id ? profileState.data : null;
 
-  if (hash === "#/m3e-preview") {
-    return (
-      <Suspense fallback={<Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>Loading M3E preview…</Box>}>
-        <M3EPreview />
-      </Suspense>
-    );
-  }
-
   if (!authReady) {
     return (
-      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <CircularProgress />
-      </Box>
+      <M3eCircularProgressIndicator indeterminate aria-label="Loading" />
     );
   }
 
@@ -2036,9 +1508,7 @@ export default function App() {
     profileState.loading
   )) {
     return (
-      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <CircularProgress />
-      </Box>
+      <M3eCircularProgressIndicator indeterminate aria-label="Loading" />
     );
   }
 
@@ -2046,14 +1516,10 @@ export default function App() {
     return (
       <>
         <AppHeader session={session} onSignOut={signOut} onHome={() => { window.location.hash = ""; }} />
-        <Container className="app-main">
-          <Stack spacing={2} alignItems="flex-start">
-            <Alert severity="error">Unable to check your FileLink profile: {profileState.error}</Alert>
-            <Button variant="contained" onClick={() => setProfileReload((value) => value + 1)}>
-              Retry
-            </Button>
-          </Stack>
-        </Container>
+        <M3eContentPane>
+          <DismissibleAlert severity="error">Unable to check your FileLink profile: {profileState.error}</DismissibleAlert>
+          <M3eButton variant="filled" onClick={() => setProfileReload((value) => value + 1)}>Retry</M3eButton>
+        </M3eContentPane>
       </>
     );
   }
@@ -2161,5 +1627,13 @@ export default function App() {
         />
       ) : null}
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <M3eTheme>
+      <AppContent />
+    </M3eTheme>
   );
 }
