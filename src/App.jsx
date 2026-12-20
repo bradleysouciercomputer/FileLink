@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+
+const M3EPreview = lazy(() => import("./M3EPreview.jsx"));
 import {
   Alert,
   AppBar,
@@ -2012,6 +2014,14 @@ export default function App() {
   const signInMatch = hash.match(/^#\/signin\?return=([^&]+)/i);
   const currentProfile =
     session && profileState.userId === session.user.id ? profileState.data : null;
+
+  if (hash === "#/m3e-preview") {
+    return (
+      <Suspense fallback={<Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>Loading M3E preview…</Box>}>
+        <M3EPreview />
+      </Suspense>
+    );
+  }
 
   if (!authReady) {
     return (
