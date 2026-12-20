@@ -1531,10 +1531,6 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
         throw new Error(payload.error || "Unable to save your profile.");
       }
 
-      onSaved?.(payload.profile);
-      setPhotoFile(null);
-      setRemovePhoto(false);
-
       const pendingCount = Number(payload.cleanup?.pending_count || 0);
       if (pendingCount > 0) {
         setCleanupWarning(
@@ -1544,6 +1540,9 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
         return;
       }
 
+      onSaved?.(payload.profile);
+      setPhotoFile(null);
+      setRemovePhoto(false);
       window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
     } catch (saveError) {
       setError(saveError.message || "Unable to save your profile.");
