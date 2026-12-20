@@ -9,15 +9,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@emotion/react": "11.14.0",
-    "@emotion/styled": "11.14.1",
-    "@mui/icons-material": "9.6.0",
-    "@mui/material": "9.6.0",
     "@supabase/supabase-js": "2.120.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "@m3e/web": "2.15.1",
-    "@m3e/icons": "2.15.1"
+    "@m3e/icons": "2.15.1",
+    "@m3e/react": "2.15.1",
+    "@lit/react": "^1.0.8",
+    "lit": "^3.3.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.1",
