@@ -9,7 +9,9 @@ FileLink is a simple file-hosting site built with React, Vite, the official Mate
 - A private dashboard containing only the signed-in user's uploads.
 - A unique link for every file. Anyone with that link can open or download the file without an account.
 - No public file directory. A small Edge Function resolves one file from its random share UUID.
+- Comments are accessed through a separate Edge Function; emails are not displayed in public comment threads.
 - Delete files you own.
+- Public comment threads on each file page. Anyone with the link can read comments; signed-in users can post, and comment authors or file owners can delete them.
 - GitHub Pages deployment through GitHub Actions.
 
 ## Supabase configuration
