@@ -1110,6 +1110,16 @@ function PublicFilePage({ shareId, session }) {
                                 size="small"
                                 aria-label="Delete comment"
                                 onClick={() => setCommentToDelete(comment)}
+                                sx={{
+                                  width: 32,
+                                  height: 32,
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                  p: 0,
+                                  flexShrink: 0,
+                                  borderRadius: "50%",
+                                  aspectRatio: "1 / 1",
+                                }}
                               >
                                 <Delete fontSize="small" />
                               </IconButton>
