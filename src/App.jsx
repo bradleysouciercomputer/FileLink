@@ -1450,6 +1450,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
   const [photoPreview, setPhotoPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cleanupWarning, setCleanupWarning] = useState("");
 
   useEffect(() => {
     if (photoFile) {
@@ -1474,6 +1475,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
       return;
     }
     setError("");
+    setCleanupWarning("");
     setRemovePhoto(false);
     setPhotoFile(selected);
   }
@@ -1482,6 +1484,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
     event.preventDefault();
     if (busy) return;
     setError("");
+    setCleanupWarning("");
 
     const cleanName = displayName.trim();
     const cleanUsername = username.trim().toLowerCase();
@@ -1501,75 +1504,48 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
     }
 
     setBusy(true);
-    let uploadedPath = null;
-    const previousAvatarPath = profile?.avatar_path || null;
     try {
-      let nextAvatarPath = removePhoto ? null : previousAvatarPath;
-      if (photoFile) {
-        const extensions = {
-          "image/jpeg": "jpg",
-          "image/png": "png",
-          "image/webp": "webp",
-          "image/gif": "gif",
-        };
-        const extension = extensions[photoFile.type];
-        uploadedPath = session.user.id + "/" + crypto.randomUUID() + "." + extension;
-        const { error: uploadError } = await supabase.storage
-          .from("avatars")
-          .upload(uploadedPath, photoFile, {
-            cacheControl: "3600",
-            contentType: photoFile.type,
-            upsert: false,
-          });
-        if (uploadError) throw uploadError;
-        nextAvatarPath = uploadedPath;
-      }
+      const formData = new FormData();
+      formData.set("display_name", cleanName);
+      formData.set("bio", cleanBio);
+      if (!profile) formData.set("username", cleanUsername);
+      if (photoFile) formData.set("avatar", photoFile, photoFile.name);
+      if (removePhoto) formData.set("remove_avatar", "true");
 
-      const write = profile
-        ? await supabase
-            .from("profiles")
-            .update({
-              display_name: cleanName,
-              bio: cleanBio,
-              avatar_path: nextAvatarPath,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", session.user.id)
-            .select("id, username, display_name, bio, avatar_path, created_at, updated_at")
-            .single()
-        : await supabase
-            .from("profiles")
-            .insert({
-              id: session.user.id,
-              username: cleanUsername,
-              display_name: cleanName,
-              bio: cleanBio,
-              avatar_path: nextAvatarPath,
-            })
-            .select("id, username, display_name, bio, avatar_path, created_at, updated_at")
-            .single();
-
-      if (write.error) {
-        if (uploadedPath) {
-          await supabase.storage.from("avatars").remove([uploadedPath]).catch(() => {});
-          uploadedPath = null;
-        }
-        if (write.error.code === "23505") {
+      const response = await fetchWithSessionRefresh(
+        SUPABASE_URL + "/functions/v1/manage-profile",
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: "Bearer " + session.access_token,
+          },
+          body: formData,
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (payload.code === "USERNAME_TAKEN") {
           throw new Error("That username is already taken. Please choose another.");
         }
-        throw write.error;
+        throw new Error(payload.error || "Unable to save your profile.");
       }
 
-      if (previousAvatarPath && previousAvatarPath !== nextAvatarPath) {
-        await supabase.storage.from("avatars").remove([previousAvatarPath]).catch(() => {});
+      onSaved?.(payload.profile);
+      setPhotoFile(null);
+      setRemovePhoto(false);
+
+      const pendingCount = Number(payload.cleanup?.pending_count || 0);
+      if (pendingCount > 0) {
+        setCleanupWarning(
+          "Your profile was saved, but " + pendingCount +
+          " old profile photo(s) could not be removed from Storage. Save again to retry cleanup.",
+        );
+        return;
       }
 
-      onSaved?.(write.data);
       window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
     } catch (saveError) {
-      if (uploadedPath) {
-        await supabase.storage.from("avatars").remove([uploadedPath]).catch(() => {});
-      }
       setError(saveError.message || "Unable to save your profile.");
     } finally {
       setBusy(false);
@@ -1601,6 +1577,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
             </Box>
 
             {error ? <Alert severity="error">{error}</Alert> : null}
+            {cleanupWarning ? <Alert severity="warning">{cleanupWarning}</Alert> : null}
 
             <Box component="form" onSubmit={submit}>
               <Stack spacing={2}>
@@ -1630,6 +1607,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
                         onClick={() => {
                           setPhotoFile(null);
                           setRemovePhoto(true);
+                          setCleanupWarning("");
                         }}
                       >
                         Remove photo
@@ -1683,7 +1661,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
                   disabled={busy}
                   startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
                 >
-                  {busy ? "Saving…" : required ? "Create profile" : "Save profile"}
+                  {busy ? "Saving…" : cleanupWarning ? "Retry cleanup" : required ? "Create profile" : "Save profile"}
                 </Button>
               </Stack>
             </Box>
