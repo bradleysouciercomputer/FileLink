@@ -264,7 +264,7 @@ function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, p
                   {session.user.email}
                 </Typography>
               </Box>
-              {profile ? (
+              {profile && onProfile ? (
                 <MenuItem onClick={handleProfile}>
                   <ListItemIcon>
                     <PersonOutline fontSize="small" />
@@ -1584,7 +1584,6 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
         session={session}
         profile={profile}
         onSignOut={onSignOut}
-        onProfile={() => {}}
         onHome={() => {
           if (!required) window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
         }}
