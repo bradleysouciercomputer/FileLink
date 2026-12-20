@@ -1,0 +1,49 @@
+# FileLink
+
+FileLink is a simple file-hosting site built with React, Vite, the official Material UI components, and Supabase.
+
+## Features
+
+- Email/password accounts, confirmation emails, and password reset.
+- Upload any file type. The initial Storage bucket limit is 50 MiB per file.
+- A private dashboard containing only the signed-in user's uploads.
+- A unique link for every file. Anyone with that link can open or download the file without an account.
+- No public file directory. A small Edge Function resolves one file from its random share UUID.
+- Delete files you own.
+- GitHub Pages deployment through GitHub Actions.
+
+## Supabase configuration
+
+The app is connected to project xaidimyskusysefkljvx. The project URL and publishable browser key are in src/supabase.js. Supabase publishable keys are designed for use in public browser applications. Never put a Supabase secret or service-role key in frontend code.
+
+The database and Storage setup is in supabase/migrations/20261219200000_filelink_setup.sql. The public metadata endpoint is in supabase/functions/get-public-file/index.ts.
+
+The SQL creates:
+- public.files, with row-level security that restricts listing, insertion, and deletion to the owner.
+- A public-download Storage bucket named files. Uploads, owner object listing, and deletes are restricted to the authenticated owner's UUID folder.
+- No anonymous SELECT privilege on public.files.
+
+The public metadata Edge Function uses Supabase's built-in SUPABASE_SECRET_KEYS environment variable, with a legacy service-role fallback. It returns a single record for a supplied share UUID; it does not expose a public listing endpoint.
+
+## Required Supabase Auth URL settings
+
+In Supabase Dashboard, open Authentication → URL Configuration and set:
+
+- Site URL: https://bradleysouciercomputer.github.io/FileLink/
+- Additional Redirect URLs: https://bradleysouciercomputer.github.io/FileLink/**
+
+The app sends confirmation and password-reset redirects to the repository root. Keep email confirmations enabled under Authentication → Providers → Email.
+
+## GitHub Pages
+
+In the repository, open Settings → Pages and choose GitHub Actions as the Build and deployment source. The workflow at .github/workflows/deploy.yml deploys every push to main.
+
+## Local development
+
+Run npm install, then npm run dev. To build the GitHub Pages site locally, run npm run build. Vite's base path is configured as /FileLink/.
+
+## File handling notes
+
+The initial file size limit is 50 MiB. Change the Storage bucket limit in Supabase if you later choose a different limit and update the matching frontend limit in src/App.jsx.
+
+Images, PDFs, audio, video, and safe text formats can be previewed. HTML, SVG, executable, and unknown formats are not embedded as active content; they remain downloadable.
