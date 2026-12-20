@@ -95,6 +95,27 @@ Deno.serve(async (request: Request) => {
     return respond({ error: "This file is private or does not exist." }, 404);
   }
 
+  const { data: uploaderProfile, error: uploaderError } = await admin
+    .from("profiles")
+    .select("username, display_name, avatar_path")
+    .eq("id", data.owner_id)
+    .maybeSingle();
+
+  if (uploaderError) {
+    console.error("Uploader profile lookup failed:", uploaderError.message);
+    return respond({ error: "Unable to load this file." }, 500);
+  }
+
+  const uploader = uploaderProfile
+    ? {
+        username: uploaderProfile.username,
+        display_name: uploaderProfile.display_name,
+        avatar_url: uploaderProfile.avatar_path
+          ? admin.storage.from("avatars").getPublicUrl(uploaderProfile.avatar_path).data.publicUrl
+          : null,
+      }
+    : null;
+
   const { data: signedData, error: signedError } = await admin.storage
     .from("files")
     .createSignedUrl(data.storage_path, 3600);
@@ -112,6 +133,7 @@ Deno.serve(async (request: Request) => {
       mime_type: data.mime_type,
       size_bytes: Number(data.size_bytes),
       created_at: data.created_at,
+      uploader,
       is_private: Boolean(data.is_private),
       comments_enabled: data.comments_enabled !== false,
       url_expires_in: 3600,
