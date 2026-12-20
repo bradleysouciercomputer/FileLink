@@ -16,6 +16,10 @@ create index if not exists files_owner_created_at_idx
 
 alter table public.files enable row level security;
 
+-- The public-link Edge Function uses the server-only service_role key.
+-- Do not grant this permission to anon; the frontend never uses service_role.
+grant select on table public.files to service_role;
+
 revoke all on table public.files from anon, authenticated;
 grant select, insert, delete on table public.files to authenticated;
 
