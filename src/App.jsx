@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   IconButton,
   LinearProgress,
   ListItemIcon,
@@ -19,6 +20,7 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -42,6 +44,7 @@ import {
   InsertDriveFileOutlined,
   Logout,
   PictureAsPdfOutlined,
+  SettingsOutlined,
   ImageOutlined,
   VideoFileOutlined,
 } from "@mui/icons-material";
@@ -441,13 +444,16 @@ function Dashboard({ session, onSignOut }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [settingsTarget, setSettingsTarget] = useState(null);
+  const [settingsDraft, setSettingsDraft] = useState(null);
+  const [savingSettings, setSavingSettings] = useState(false);
 
   async function loadFiles() {
     setLoading(true);
     setError("");
     const { data, error: queryError } = await supabase
       .from("files")
-      .select("id, share_id, filename, mime_type, size_bytes, created_at, storage_path")
+      .select("id, share_id, filename, mime_type, size_bytes, created_at, storage_path, is_private, comments_enabled")
       .order("created_at", { ascending: false });
     if (queryError) {
       setError(queryError.message);
@@ -461,6 +467,61 @@ function Dashboard({ session, onSignOut }) {
   useEffect(() => {
     loadFiles();
   }, [session.user.id]);
+
+  function openFileSettings(file) {
+    setSettingsTarget(file);
+    setSettingsDraft({
+      is_private: Boolean(file.is_private),
+      comments_enabled: file.comments_enabled !== false,
+    });
+  }
+
+  async function saveFileSettings() {
+    if (!settingsTarget || !settingsDraft || savingSettings) return;
+    setSavingSettings(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(SUPABASE_URL + "/functions/v1/manage-file", {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: "Bearer " + session.access_token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          share_id: settingsTarget.share_id,
+          is_private: settingsDraft.is_private,
+          comments_enabled: settingsDraft.comments_enabled,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to save file settings.");
+      }
+
+      const privacyChanged = Boolean(settingsTarget.is_private) !== settingsDraft.is_private;
+      const commentsChanged = (settingsTarget.comments_enabled !== false) !== settingsDraft.comments_enabled;
+      setSettingsTarget(null);
+      setSettingsDraft(null);
+      await loadFiles();
+
+      if (privacyChanged && settingsDraft.is_private) {
+        setNotice("File is now private. Previously shared file URLs have been invalidated.");
+      } else if (privacyChanged) {
+        setNotice("File is public again. Anyone with its FileLink can open it.");
+      } else if (commentsChanged) {
+        setNotice(settingsDraft.comments_enabled ? "Comments are now enabled." : "Comments are now disabled.");
+      } else {
+        setNotice("File settings saved.");
+      }
+    } catch (saveError) {
+      setError(saveError.message || "Unable to save file settings.");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
 
   async function uploadFiles(selectedFiles) {
     if (!selectedFiles.length) return;
@@ -670,27 +731,42 @@ function Dashboard({ session, onSignOut }) {
                         <TableCell sx={{ minWidth: 180, maxWidth: 360 }}>
                           <Stack direction="row" spacing={1.25} alignItems="center">
                             <FileTypeIcon mimeType={file.mime_type} />
-                            <Button
-                              color="inherit"
-                              onClick={() => { window.location.hash = "/file/" + file.share_id; }}
-                              sx={{
-                                justifyContent: "flex-start",
-                                minWidth: 0,
-                                maxWidth: "100%",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                                textTransform: "none",
-                              }}
-                              title={file.filename}
-                            >
-                              {file.filename}
-                            </Button>
+                            <Box sx={{ minWidth: 0 }}>
+                              <Button
+                                color="inherit"
+                                onClick={() => { window.location.hash = "/file/" + file.share_id; }}
+                                sx={{
+                                  justifyContent: "flex-start",
+                                  minWidth: 0,
+                                  maxWidth: "100%",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                  textTransform: "none",
+                                  p: 0,
+                                }}
+                                title={file.filename}
+                              >
+                                {file.filename}
+                              </Button>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                {file.is_private ? "Private" : "Anyone with link"} · {file.comments_enabled === false ? "Comments off" : "Comments on"}
+                              </Typography>
+                            </Box>
                           </Stack>
                         </TableCell>
                         <TableCell>{formatBytes(file.size_bytes)}</TableCell>
                         <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(file.created_at)}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                          <Tooltip title="File settings">
+                            <IconButton
+                              aria-label={"Settings for " + file.filename}
+                              onClick={() => openFileSettings(file)}
+                              size="small"
+                            >
+                              <SettingsOutlined fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
                           <Tooltip title="Copy link">
                             <IconButton
                               aria-label={"Copy link for " + file.filename}
@@ -718,10 +794,75 @@ function Dashboard({ session, onSignOut }) {
             </TableContainer>
           </Box>
           <Typography variant="caption" color="text.secondary">
-            Anyone with a file's link can access that file. Your dashboard and file list remain private.
+            Public files can be opened by anyone with their link. Private files can only be opened by you. Your dashboard and file list remain private.
           </Typography>
         </Stack>
       </Container>
+
+      <Dialog
+        open={Boolean(settingsTarget)}
+        onClose={() => !savingSettings && setSettingsTarget(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>File settings</DialogTitle>
+        <DialogContent>
+          {settingsTarget && settingsDraft ? (
+            <Stack spacing={2.5} sx={{ pt: 1 }}>
+              <Box>
+                <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
+                  {settingsTarget.filename}
+                </Typography>
+              </Box>
+              <Box>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={settingsDraft.is_private}
+                      onChange={(event) => setSettingsDraft((current) => ({
+                        ...current,
+                        is_private: event.target.checked,
+                      }))}
+                      disabled={savingSettings}
+                    />
+                  }
+                  label="Private file"
+                />
+                <Typography variant="body2" color="text.secondary">
+                  Only you can open this file. Its public share link and previously issued file URLs will stop working.
+                </Typography>
+              </Box>
+              <Divider />
+              <Box>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={settingsDraft.comments_enabled}
+                      onChange={(event) => setSettingsDraft((current) => ({
+                        ...current,
+                        comments_enabled: event.target.checked,
+                      }))}
+                      disabled={savingSettings}
+                    />
+                  }
+                  label="Allow comments"
+                />
+                <Typography variant="body2" color="text.secondary">
+                  When turned off, visitors cannot post new comments. Existing comments remain visible.
+                </Typography>
+              </Box>
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSettingsTarget(null)} disabled={savingSettings}>
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={saveFileSettings} disabled={savingSettings || !settingsDraft}>
+            {savingSettings ? "Saving…" : "Save"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Delete file?</DialogTitle>
@@ -851,7 +992,12 @@ function PublicFilePage({ shareId, session }) {
       try {
         const response = await fetch(
           SUPABASE_URL + "/functions/v1/get-public-file?share_id=" + encodeURIComponent(shareId),
-          { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } },
+          {
+            headers: {
+              apikey: SUPABASE_PUBLISHABLE_KEY,
+              ...(session?.access_token ? { Authorization: "Bearer " + session.access_token } : {}),
+            },
+          },
         );
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -867,12 +1013,9 @@ function PublicFilePage({ shareId, session }) {
 
     loadFile();
     return () => { cancelled = true; };
-  }, [shareId]);
+  }, [shareId, session?.access_token]);
 
-  const fileUrl = useMemo(() => {
-    if (!file) return "";
-    return supabase.storage.from(BUCKET).getPublicUrl(file.storage_path).data.publicUrl;
-  }, [file]);
+  const fileUrl = useMemo(() => file?.file_url || "", [file]);
 
   const downloadUrl = useMemo(() => {
     if (!fileUrl || !file) return "";
@@ -1028,7 +1171,11 @@ function PublicFilePage({ shareId, session }) {
                   </DismissibleAlert>
                 ) : null}
 
-                {session ? (
+                {file.comments_enabled === false ? (
+                  <Typography variant="body2" color="text.secondary">
+                    Comments are turned off by the file owner. Existing comments remain visible.
+                  </Typography>
+                ) : session ? (
                   <Box component="form" onSubmit={submitComment}>
                     <Stack spacing={1.5} alignItems="flex-start">
                       <TextField
@@ -1135,7 +1282,9 @@ function PublicFilePage({ shareId, session }) {
             </Paper>
 
             <Typography variant="caption" color="text.secondary">
-              Shared with FileLink. Anyone with this link can access this file.
+              {file.is_private
+                ? "Private file. Only the owner can access it."
+                : "Shared with FileLink. Anyone with this link can access this file."}
             </Typography>
           </Stack>
         ) : null}
