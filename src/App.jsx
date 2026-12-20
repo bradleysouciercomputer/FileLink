@@ -13,6 +13,10 @@ import {
   Divider,
   IconButton,
   LinearProgress,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -27,9 +31,11 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  AccountCircle,
   ArrowBack,
   AudioFileOutlined,
   CloudUploadOutlined,
+  Close,
   ContentCopyOutlined,
   Delete,
   DownloadOutlined,
@@ -87,7 +93,41 @@ function FileTypeIcon({ mimeType }) {
   return <InsertDriveFileOutlined />;
 }
 
+function DismissibleAlert({ severity, onClose, children }) {
+  return (
+    <Alert
+      severity={severity}
+      action={
+        <Tooltip title="Close">
+          <IconButton
+            aria-label="Close"
+            color="inherit"
+            size="small"
+            onClick={onClose}
+          >
+            <Close fontSize="inherit" />
+          </IconButton>
+        </Tooltip>
+      }
+    >
+      {children}
+    </Alert>
+  );
+}
+
 function AppHeader({ session, onSignOut, onHome, publicPage = false }) {
+  const [accountAnchor, setAccountAnchor] = useState(null);
+  const accountMenuOpen = Boolean(accountAnchor);
+
+  function closeAccountMenu() {
+    setAccountAnchor(null);
+  }
+
+  function handleSignOut() {
+    closeAccountMenu();
+    onSignOut?.();
+  }
+
   return (
     <AppBar position="static" color="default" elevation={0}>
       <Toolbar>
@@ -121,24 +161,44 @@ function AppHeader({ session, onSignOut, onHome, publicPage = false }) {
         <Box sx={{ flexGrow: 1 }} />
         {session ? (
           <Stack direction="row" spacing={1} alignItems="center">
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ display: { xs: "none", sm: "block" } }}
-            >
-              {session.user.email}
-            </Typography>
             {publicPage ? (
               <Button color="inherit" onClick={onHome}>
                 My files
               </Button>
-            ) : (
-              <Tooltip title="Sign out">
-                <IconButton color="inherit" onClick={onSignOut} aria-label="Sign out">
-                  <Logout />
-                </IconButton>
-              </Tooltip>
-            )}
+            ) : null}
+            <Tooltip title="Account">
+              <IconButton
+                color="inherit"
+                aria-label="Account menu"
+                aria-controls={accountMenuOpen ? "filelink-account-menu" : undefined}
+                aria-haspopup="true"
+                aria-expanded={accountMenuOpen ? "true" : undefined}
+                onClick={(event) => setAccountAnchor(event.currentTarget)}
+              >
+                <AccountCircle />
+              </IconButton>
+            </Tooltip>
+            <Menu
+              id="filelink-account-menu"
+              anchorEl={accountAnchor}
+              open={accountMenuOpen}
+              onClose={closeAccountMenu}
+              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+              transformOrigin={{ vertical: "top", horizontal: "right" }}
+            >
+              <Box sx={{ px: 2, py: 1.5, maxWidth: 280 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+                  {session.user.email}
+                </Typography>
+              </Box>
+              <Divider />
+              <MenuItem onClick={handleSignOut}>
+                <ListItemIcon>
+                  <Logout fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Sign out</ListItemText>
+              </MenuItem>
+            </Menu>
           </Stack>
         ) : publicPage ? (
           <Button color="inherit" onClick={onHome}>
@@ -523,8 +583,8 @@ function Dashboard({ session, onSignOut }) {
             </Typography>
           </Box>
 
-          {notice ? <Alert severity="success" onClose={() => setNotice("")}>{notice}</Alert> : null}
-          {error ? <Alert severity="error" onClose={() => setError("")}>{error}</Alert> : null}
+          {notice ? <DismissibleAlert severity="success" onClose={() => setNotice("")}>{notice}</DismissibleAlert> : null}
+          {error ? <DismissibleAlert severity="error" onClose={() => setError("")}>{error}</DismissibleAlert> : null}
 
           <Paper
             variant="outlined"
