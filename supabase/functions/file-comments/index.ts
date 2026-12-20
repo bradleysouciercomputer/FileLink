@@ -108,9 +108,9 @@ Deno.serve(async (request: Request) => {
   }
 
   if (request.method === "GET") {
-    const { data: comments, error } = await admin
+    const { data: recentComments, count, error } = await admin
       .from("file_comments")
-      .select("id, author_id, body, created_at")
+      .select("id, author_id, body, created_at, parent_comment_id", { count: "exact" })
       .eq("file_id", file.id)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -120,7 +120,42 @@ Deno.serve(async (request: Request) => {
       return respond({ error: "Unable to load comments." }, 500);
     }
 
-    const orderedComments = (comments || []).reverse();
+    // Include every ancestor needed to render the latest comments as complete
+    // threads, even when the parent comment is older than the latest 100.
+    const commentsById = new Map(
+      (recentComments || []).map((comment) => [comment.id, comment]),
+    );
+    let pendingParentIds = Array.from(new Set(
+      (recentComments || [])
+        .map((comment) => comment.parent_comment_id)
+        .filter((id): id is string => Boolean(id) && !commentsById.has(id)),
+    ));
+
+    for (let depth = 0; pendingParentIds.length > 0 && depth < 25; depth += 1) {
+      const { data: ancestors, error: ancestorError } = await admin
+        .from("file_comments")
+        .select("id, author_id, body, created_at, parent_comment_id")
+        .eq("file_id", file.id)
+        .in("id", pendingParentIds);
+
+      if (ancestorError) {
+        console.error("Comment thread lookup failed:", ancestorError.message);
+        return respond({ error: "Unable to load comments." }, 500);
+      }
+
+      const newlyLoaded = ancestors || [];
+      for (const ancestor of newlyLoaded) commentsById.set(ancestor.id, ancestor);
+      const loadedIds = new Set(commentsById.keys());
+      pendingParentIds = Array.from(new Set(
+        newlyLoaded
+          .map((comment) => comment.parent_comment_id)
+          .filter((id): id is string => Boolean(id) && !loadedIds.has(id)),
+      ));
+    }
+
+    const orderedComments = Array.from(commentsById.values()).sort(
+      (left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime(),
+    );
     const authorIds = Array.from(new Set(orderedComments.map((comment) => comment.author_id)));
     const { data: authorProfiles, error: profilesError } = authorIds.length
       ? await admin
@@ -140,6 +175,7 @@ Deno.serve(async (request: Request) => {
 
     return respond({
       comments_enabled: file.comments_enabled !== false,
+      comment_count: count || 0,
       comments: orderedComments.map((comment) => {
         const authorProfile = profileById.get(comment.author_id);
         const avatarUrl = authorProfile?.avatar_path
@@ -147,6 +183,7 @@ Deno.serve(async (request: Request) => {
           : null;
         return {
           id: comment.id,
+          parent_comment_id: comment.parent_comment_id || null,
           body: comment.body,
           created_at: comment.created_at,
           username: authorProfile?.username || null,
@@ -196,6 +233,35 @@ Deno.serve(async (request: Request) => {
       return respond({ error: "Complete your FileLink profile before commenting." }, 403);
     }
 
+    const rawParentId = payload.parent_comment_id;
+    const parentCommentId =
+      rawParentId === undefined || rawParentId === null || rawParentId === ""
+        ? null
+        : typeof rawParentId === "string" && uuidPattern.test(rawParentId)
+          ? rawParentId
+          : undefined;
+
+    if (parentCommentId === undefined) {
+      return respond({ error: "A valid comment to reply to is required." }, 400);
+    }
+
+    if (parentCommentId) {
+      const { data: parentComment, error: parentError } = await admin
+        .from("file_comments")
+        .select("id")
+        .eq("id", parentCommentId)
+        .eq("file_id", file.id)
+        .maybeSingle();
+
+      if (parentError) {
+        console.error("Reply parent lookup failed:", parentError.message);
+        return respond({ error: "Unable to load the comment you are replying to." }, 500);
+      }
+      if (!parentComment) {
+        return respond({ error: "That comment no longer exists on this file." }, 404);
+      }
+    }
+
     const body = typeof payload.body === "string" ? payload.body.trim() : "";
     if (!body) return respond({ error: "Write a comment first." }, 400);
     if (body.length > 3000) {
@@ -220,8 +286,13 @@ Deno.serve(async (request: Request) => {
 
     const { data: comment, error } = await admin
       .from("file_comments")
-      .insert({ file_id: file.id, author_id: user.id, body })
-      .select("id, body, created_at")
+      .insert({
+        file_id: file.id,
+        author_id: user.id,
+        body,
+        parent_comment_id: parentCommentId,
+      })
+      .select("id, body, created_at, parent_comment_id")
       .single();
 
     if (error) {
@@ -232,6 +303,7 @@ Deno.serve(async (request: Request) => {
     return respond({
       comment: {
         id: comment.id,
+        parent_comment_id: comment.parent_comment_id || null,
         body: comment.body,
         created_at: comment.created_at,
         username: authorProfile.username,
