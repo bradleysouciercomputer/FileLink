@@ -13,7 +13,7 @@
 .m3e-preview-root *::before,
 .m3e-preview-root *::after { box-sizing: border-box; }
 
-.m3e-preview-theme { display: block; min-height: 100vh; }
+.m3e-preview-theme { display: block; min-height: 100vh; background: var(--md-sys-color-background, #faf9ff); color: var(--md-sys-color-on-background, #1d1b20); }
 .m3e-preview-frame {
   min-height: 100vh;
   display: grid;
