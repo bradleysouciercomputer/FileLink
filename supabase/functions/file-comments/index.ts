@@ -120,22 +120,49 @@ Deno.serve(async (request: Request) => {
       return respond({ error: "Unable to load comments." }, 500);
     }
 
+    const orderedComments = (comments || []).reverse();
+    const authorIds = Array.from(new Set(orderedComments.map((comment) => comment.author_id)));
+    const { data: authorProfiles, error: profilesError } = authorIds.length
+      ? await admin
+          .from("profiles")
+          .select("id, username, display_name, avatar_path")
+          .in("id", authorIds)
+      : { data: [], error: null };
+
+    if (profilesError) {
+      console.error("Comment profile lookup failed:", profilesError.message);
+      return respond({ error: "Unable to load comments." }, 500);
+    }
+
+    const profileById = new Map(
+      (authorProfiles || []).map((profile) => [profile.id, profile]),
+    );
+
     return respond({
       comments_enabled: file.comments_enabled !== false,
-      comments: (comments || []).reverse().map((comment) => ({
-        id: comment.id,
-        body: comment.body,
-        created_at: comment.created_at,
-        author_label:
-          comment.author_id === file.owner_id
-            ? "File owner"
-            : user?.id === comment.author_id
-              ? "You"
-              : "FileLink member",
-        can_delete:
-          Boolean(user) &&
-          (user!.id === comment.author_id || user!.id === file.owner_id),
-      })),
+      comments: orderedComments.map((comment) => {
+        const authorProfile = profileById.get(comment.author_id);
+        const avatarUrl = authorProfile?.avatar_path
+          ? admin.storage.from("avatars").getPublicUrl(authorProfile.avatar_path).data.publicUrl
+          : null;
+        return {
+          id: comment.id,
+          body: comment.body,
+          created_at: comment.created_at,
+          username: authorProfile?.username || null,
+          display_name: authorProfile?.display_name || null,
+          avatar_url: avatarUrl,
+          author_label:
+            comment.author_id === file.owner_id
+              ? "File owner"
+              : user?.id === comment.author_id
+                ? "You"
+                : "FileLink member",
+          can_delete:
+            Boolean(user) &&
+            (user!.id === comment.author_id || user!.id === file.owner_id),
+        };
+      }),
     });
   }
 
@@ -153,6 +180,20 @@ Deno.serve(async (request: Request) => {
   if (request.method === "POST") {
     if (file.comments_enabled === false) {
       return respond({ error: "Comments are turned off by the file owner." }, 403);
+    }
+
+    const { data: authorProfile, error: profileError } = await admin
+      .from("profiles")
+      .select("username, display_name, avatar_path")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Comment author profile lookup failed:", profileError.message);
+      return respond({ error: "Unable to verify your profile." }, 500);
+    }
+    if (!authorProfile) {
+      return respond({ error: "Complete your FileLink profile before commenting." }, 403);
     }
 
     const body = typeof payload.body === "string" ? payload.body.trim() : "";
@@ -193,6 +234,11 @@ Deno.serve(async (request: Request) => {
         id: comment.id,
         body: comment.body,
         created_at: comment.created_at,
+        username: authorProfile.username,
+        display_name: authorProfile.display_name,
+        avatar_url: authorProfile.avatar_path
+          ? admin.storage.from("avatars").getPublicUrl(authorProfile.avatar_path).data.publicUrl
+          : null,
         author_label: user.id === file.owner_id ? "File owner" : "You",
         can_delete: true,
       },
