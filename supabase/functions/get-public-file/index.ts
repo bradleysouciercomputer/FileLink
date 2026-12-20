@@ -17,6 +17,34 @@ function respond(body: unknown, status = 200) {
   });
 }
 
+function getKeys(name: string): Record<string, string> {
+  const raw = Deno.env.get(name);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+async function getUser(request: Request) {
+  const token = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return null;
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const publishableKey =
+    getKeys("SUPABASE_PUBLISHABLE_KEYS").default ||
+    Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !publishableKey) return null;
+
+  const authClient = createClient(supabaseUrl, publishableKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await authClient.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -27,58 +55,60 @@ Deno.serve(async (request: Request) => {
 
   const shareId = new URL(request.url).searchParams.get("share_id")?.trim();
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   if (!shareId || !uuidPattern.test(shareId)) {
     return respond({ error: "A valid file link is required." }, 400);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
-  let secretKey: string | undefined;
-
-  try {
-    if (secretKeysRaw) {
-      const secretKeys = JSON.parse(secretKeysRaw);
-      secretKey = secretKeys.default;
-    }
-  } catch {
-    return respond({ error: "The file service is not configured." }, 500);
-  }
-
-  secretKey = secretKey || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secretKey =
+    getKeys("SUPABASE_SECRET_KEYS").default ||
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !secretKey) {
     return respond({ error: "The file service is not configured." }, 500);
   }
 
   const admin = createClient(supabaseUrl, secretKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
+    auth: { autoRefreshToken: false, persistSession: false },
   });
+  const user = await getUser(request);
 
   const { data, error } = await admin
     .from("files")
-    .select("share_id, filename, storage_path, mime_type, size_bytes, created_at")
+    .select("share_id, owner_id, filename, storage_path, mime_type, size_bytes, created_at, is_private, comments_enabled")
     .eq("share_id", shareId)
     .maybeSingle();
 
   if (error) {
-    console.error("Public file metadata lookup failed:", error.message);
+    console.error("File metadata lookup failed:", error.message);
     return respond({ error: "Unable to load this file." }, 500);
   }
   if (!data) {
     return respond({ error: "This file does not exist or has been deleted." }, 404);
+  }
+  if (data.is_private && user?.id !== data.owner_id) {
+    return respond({ error: "This file is private or does not exist." }, 404);
+  }
+
+  const { data: signedData, error: signedError } = await admin.storage
+    .from("files")
+    .createSignedUrl(data.storage_path, 3600);
+
+  if (signedError || !signedData?.signedUrl) {
+    console.error("File URL signing failed:", signedError?.message || "No signed URL returned");
+    return respond({ error: "Unable to open this file right now." }, 500);
   }
 
   return respond({
     file: {
       share_id: data.share_id,
       filename: data.filename,
-      storage_path: data.storage_path,
+      file_url: signedData.signedUrl,
       mime_type: data.mime_type,
       size_bytes: Number(data.size_bytes),
       created_at: data.created_at,
+      is_private: Boolean(data.is_private),
+      comments_enabled: data.comments_enabled !== false,
+      url_expires_in: 3600,
     },
   });
 });
