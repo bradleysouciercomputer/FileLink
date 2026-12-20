@@ -645,7 +645,7 @@ function Dashboard({ session, onSignOut }) {
                               onClick={() => setDeleteTarget(file)}
                               size="small"
                             >
-                              <DeleteOutline fontSize="small" />
+                              <Delete fontSize="small" />
                             </IconButton>
                           </Tooltip>
                         </TableCell>
