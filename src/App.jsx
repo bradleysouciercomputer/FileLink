@@ -44,8 +44,6 @@ import {
   DownloadOutlined,
   InsertDriveFileOutlined,
   Logout,
-  PersonOutline,
-  PhotoCamera,
   PictureAsPdfOutlined,
   SettingsOutlined,
   ImageOutlined,
@@ -267,7 +265,7 @@ function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, p
               {profile && onProfile ? (
                 <MenuItem onClick={handleProfile}>
                   <ListItemIcon>
-                    <PersonOutline fontSize="small" />
+                    <AccountCircle fontSize="small" />
                   </ListItemIcon>
                   <ListItemText>Your profile</ListItemText>
                 </MenuItem>
@@ -1615,7 +1613,7 @@ function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut 
                     {(displayName || username || "U").slice(0, 1).toUpperCase()}
                   </MuiAvatar>
                   <Stack spacing={0.5} alignItems="flex-start">
-                    <Button component="label" variant="outlined" startIcon={<PhotoCamera />} disabled={busy}>
+                    <Button component="label" variant="outlined" startIcon={<CloudUploadOutlined />} disabled={busy}>
                       {photoFile || photoPreview ? "Change photo" : "Add profile photo"}
                       <input
                         hidden
