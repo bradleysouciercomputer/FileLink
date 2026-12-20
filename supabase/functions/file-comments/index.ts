@@ -43,7 +43,7 @@ function getAdminClient() {
 
 async function getUser(request: Request) {
   const authorization = request.headers.get("Authorization") || "";
-  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -103,7 +103,7 @@ Deno.serve(async (request: Request) => {
       .from("file_comments")
       .select("id, author_id, body, created_at")
       .eq("file_id", file.id)
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(100);
 
     if (error) {
@@ -112,7 +112,7 @@ Deno.serve(async (request: Request) => {
     }
 
     return respond({
-      comments: (comments || []).map((comment) => ({
+      comments: (comments || []).reverse().map((comment) => ({
         id: comment.id,
         body: comment.body,
         created_at: comment.created_at,
@@ -145,6 +145,22 @@ Deno.serve(async (request: Request) => {
     if (!body) return respond({ error: "Write a comment first." }, 400);
     if (body.length > 3000) {
       return respond({ error: "Comments must be 3,000 characters or fewer." }, 400);
+    }
+
+    const recentCutoff = new Date(Date.now() - 5000).toISOString();
+    const { count, error: rateLimitError } = await admin
+      .from("file_comments")
+      .select("id", { count: "exact", head: true })
+      .eq("file_id", file.id)
+      .eq("author_id", user.id)
+      .gte("created_at", recentCutoff);
+
+    if (rateLimitError) {
+      console.error("Comment rate-limit lookup failed:", rateLimitError.message);
+      return respond({ error: "Unable to post your comment." }, 500);
+    }
+    if ((count || 0) > 0) {
+      return respond({ error: "Please wait a few seconds before posting another comment." }, 429);
     }
 
     const { data: comment, error } = await admin
