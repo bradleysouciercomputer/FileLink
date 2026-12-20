@@ -964,8 +964,11 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [comments, setComments] = useState([]);
+  const [commentCount, setCommentCount] = useState(0);
   const [commentsLoading, setCommentsLoading] = useState(true);
   const [commentBody, setCommentBody] = useState("");
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [replyBody, setReplyBody] = useState("");
   const [commentError, setCommentError] = useState("");
   const [postingComment, setPostingComment] = useState(false);
   const [commentToDelete, setCommentToDelete] = useState(null);
@@ -995,6 +998,7 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
         throw new Error(payload.error || "Unable to load comments.");
       }
       setComments(payload.comments || []);
+      setCommentCount(Number(payload.comment_count ?? payload.comments?.length ?? 0));
     } catch (loadError) {
       setCommentError(loadError.message || "Unable to load comments.");
     } finally {
@@ -1006,9 +1010,28 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
     refreshComments();
   }, [shareId, session?.access_token]);
 
-  async function submitComment(event) {
+  const commentThreads = useMemo(() => {
+    const nodes = new Map(
+      comments.map((comment) => [comment.id, { ...comment, replies: [] }]),
+    );
+    const roots = [];
+    for (const comment of nodes.values()) {
+      const parent = comment.parent_comment_id
+        ? nodes.get(comment.parent_comment_id)
+        : null;
+      if (parent) {
+        parent.replies.push(comment);
+      } else {
+        roots.push(comment);
+      }
+    }
+    return roots;
+  }, [comments]);
+
+  async function submitComment(event, parentCommentId = null) {
     event.preventDefault();
-    const body = commentBody.trim();
+    const isReply = Boolean(parentCommentId);
+    const body = (isReply ? replyBody : commentBody).trim();
     if (!session || !body || postingComment) return;
 
     setPostingComment(true);
@@ -1019,17 +1042,22 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
         {
           method: "POST",
           headers: getCommentsHeaders(true),
-          body: JSON.stringify({ body }),
+          body: JSON.stringify({ body, parent_comment_id: parentCommentId }),
         },
       );
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(payload.error || "Unable to post your comment.");
+        throw new Error(payload.error || (isReply ? "Unable to post your reply." : "Unable to post your comment."));
       }
-      setCommentBody("");
+      if (isReply) {
+        setReplyBody("");
+        setReplyTarget(null);
+      } else {
+        setCommentBody("");
+      }
       await refreshComments();
     } catch (postError) {
-      setCommentError(postError.message || "Unable to post your comment.");
+      setCommentError(postError.message || (isReply ? "Unable to post your reply." : "Unable to post your comment."));
     } finally {
       setPostingComment(false);
     }
@@ -1179,6 +1207,176 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
     );
   }
 
+  function renderComment(comment, depth = 0) {
+    return (
+      <Box
+        key={comment.id}
+        sx={{
+          ...(depth > 0 ? { ml: { xs: 1, sm: 2 }, pl: 1.5, borderLeft: 2, borderColor: "divider" } : {}),
+        }}
+      >
+        <Stack direction="row" spacing={1.25} alignItems="flex-start">
+          <MuiAvatar
+            src={comment.avatar_url || undefined}
+            alt=""
+            sx={{ width: 36, height: 36, fontSize: 14, flexShrink: 0 }}
+          >
+            {(comment.display_name || comment.username || "U").slice(0, 1).toUpperCase()}
+          </MuiAvatar>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={{ xs: 0, sm: 1 }}
+              alignItems={{ xs: "flex-start", sm: "baseline" }}
+            >
+              <Typography
+                variant="subtitle2"
+                component={comment.username ? "button" : "span"}
+                onClick={comment.username ? () => {
+                  window.location.hash = "/user/" + encodeURIComponent(comment.username);
+                } : undefined}
+                sx={comment.username ? {
+                  border: 0,
+                  p: 0,
+                  background: "none",
+                  color: "inherit",
+                  cursor: "pointer",
+                  font: "inherit",
+                  fontWeight: 600,
+                  textAlign: "left",
+                  "&:hover": { textDecoration: "underline" },
+                } : undefined}
+              >
+                {comment.display_name || comment.author_label}
+              </Typography>
+              {comment.username ? (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  component="button"
+                  onClick={() => {
+                    window.location.hash = "/user/" + encodeURIComponent(comment.username);
+                  }}
+                  sx={{
+                    border: 0,
+                    p: 0,
+                    background: "none",
+                    color: "text.secondary",
+                    cursor: "pointer",
+                    font: "inherit",
+                    "&:hover": { textDecoration: "underline" },
+                  }}
+                >
+                  @{comment.username}
+                </Typography>
+              ) : null}
+              <Typography variant="caption" color="text.secondary">
+                {formatDate(comment.created_at)}
+                {comment.author_label === "File owner" ? " · File owner" : ""}
+              </Typography>
+            </Stack>
+            <Typography
+              variant="body2"
+              sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", mt: 0.5 }}
+            >
+              {comment.body}
+            </Typography>
+          </Box>
+        </Stack>
+
+        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25, ml: 5.5 }}>
+          {file.comments_enabled !== false ? (
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => {
+                if (!session) {
+                  window.location.hash = "/signin?return=" + encodeURIComponent("/file/" + shareId);
+                  return;
+                }
+                setReplyTarget(comment.id);
+                setReplyBody("");
+              }}
+            >
+              Reply
+            </Button>
+          ) : null}
+          {comment.can_delete ? (
+            <Tooltip title="Delete comment">
+              <IconButton
+                size="small"
+                aria-label="Delete comment"
+                onClick={() => setCommentToDelete(comment)}
+                sx={{
+                  width: 32,
+                  height: 32,
+                  minWidth: 32,
+                  minHeight: 32,
+                  p: 0,
+                  flexShrink: 0,
+                  borderRadius: "50%",
+                  aspectRatio: "1 / 1",
+                }}
+              >
+                <Delete fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          ) : null}
+        </Stack>
+
+        {replyTarget === comment.id && session ? (
+          <Box
+            component="form"
+            onSubmit={(event) => submitComment(event, comment.id)}
+            sx={{ mt: 1, ml: 5.5 }}
+          >
+            <Stack spacing={1} alignItems="flex-start">
+              <TextField
+                label={"Reply to " + (comment.display_name || comment.username || "comment")}
+                placeholder="Write a reply…"
+                value={replyBody}
+                onChange={(event) => setReplyBody(event.target.value.slice(0, 3000))}
+                multiline
+                minRows={2}
+                maxRows={5}
+                fullWidth
+                helperText={replyBody.length + "/3000"}
+                autoFocus
+              />
+              <Stack direction="row" spacing={1}>
+                <Button
+                  type="submit"
+                  size="small"
+                  variant="contained"
+                  disabled={!replyBody.trim() || postingComment}
+                >
+                  {postingComment ? "Posting…" : "Post reply"}
+                </Button>
+                <Button
+                  size="small"
+                  color="inherit"
+                  disabled={postingComment}
+                  onClick={() => {
+                    setReplyTarget(null);
+                    setReplyBody("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </Stack>
+            </Stack>
+          </Box>
+        ) : null}
+
+        {comment.replies.length > 0 ? (
+          <Stack spacing={1.75} sx={{ mt: 1.5 }}>
+            {comment.replies.map((reply) => renderComment(reply, depth + 1))}
+          </Stack>
+        ) : null}
+      </Box>
+    );
+  }
+
   return (
     <>
       <AppHeader
@@ -1211,6 +1409,64 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
               <Typography variant="body2" color="text.secondary">
                 {formatBytes(file.size_bytes)} · {mimeType} · Uploaded {formatDate(file.created_at)}
               </Typography>
+              <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mt: 1.5 }}>
+                <MuiAvatar
+                  src={file.uploader?.avatar_url || undefined}
+                  alt=""
+                  sx={{ width: 36, height: 36, fontSize: 14 }}
+                >
+                  {(file.uploader?.display_name || file.uploader?.username || "U").slice(0, 1).toUpperCase()}
+                </MuiAvatar>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Uploaded by
+                  </Typography>
+                  {file.uploader ? (
+                    <Stack direction="row" spacing={1} alignItems="baseline" flexWrap="wrap">
+                      <Typography
+                        variant="subtitle2"
+                        component="button"
+                        onClick={() => {
+                          window.location.hash = "/user/" + encodeURIComponent(file.uploader.username);
+                        }}
+                        sx={{
+                          border: 0,
+                          p: 0,
+                          background: "none",
+                          color: "inherit",
+                          cursor: "pointer",
+                          font: "inherit",
+                          fontWeight: 600,
+                          "&:hover": { textDecoration: "underline" },
+                        }}
+                      >
+                        {file.uploader.display_name}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        component="button"
+                        onClick={() => {
+                          window.location.hash = "/user/" + encodeURIComponent(file.uploader.username);
+                        }}
+                        sx={{
+                          border: 0,
+                          p: 0,
+                          background: "none",
+                          color: "text.secondary",
+                          cursor: "pointer",
+                          font: "inherit",
+                          "&:hover": { textDecoration: "underline" },
+                        }}
+                      >
+                        @{file.uploader.username}
+                      </Typography>
+                    </Stack>
+                  ) : (
+                    <Typography variant="subtitle2">FileLink member</Typography>
+                  )}
+                </Box>
+              </Stack>
             </Box>
             <Stack direction="row" spacing={1} flexWrap="wrap">
               <Button
@@ -1238,7 +1494,7 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
               <Stack spacing={2}>
                 <Box>
                   <Typography variant="h6" component="h2">
-                    Comments ({comments.length})
+                    Comments ({commentCount})
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     Discuss this file. Commenters' email addresses are never shown.
@@ -1307,98 +1563,10 @@ function PublicFilePage({ shareId, session, profile, onProfile }) {
                   </Typography>
                 ) : (
                   <Stack spacing={2}>
-                    {comments.map((comment, index) => (
+                    {commentThreads.map((comment) => (
                       <Box key={comment.id}>
-                        <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                          <MuiAvatar
-                            src={comment.avatar_url || undefined}
-                            alt=""
-                            sx={{ width: 36, height: 36, fontSize: 14 }}
-                          >
-                            {(comment.display_name || comment.username || "U").slice(0, 1).toUpperCase()}
-                          </MuiAvatar>
-                          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                            <Stack
-                              direction={{ xs: "column", sm: "row" }}
-                              spacing={{ xs: 0, sm: 1 }}
-                              alignItems={{ xs: "flex-start", sm: "baseline" }}
-                            >
-                              <Typography
-                                variant="subtitle2"
-                                component={comment.username ? "button" : "span"}
-                                onClick={comment.username ? () => {
-                                  window.location.hash = "/user/" + encodeURIComponent(comment.username);
-                                } : undefined}
-                                sx={comment.username ? {
-                                  border: 0,
-                                  p: 0,
-                                  background: "none",
-                                  color: "inherit",
-                                  cursor: "pointer",
-                                  font: "inherit",
-                                  fontWeight: 600,
-                                  textAlign: "left",
-                                  "&:hover": { textDecoration: "underline" },
-                                } : undefined}
-                              >
-                                {comment.display_name || comment.author_label}
-                              </Typography>
-                              {comment.username ? (
-                                <Typography
-                                  variant="caption"
-                                  color="text.secondary"
-                                  component="button"
-                                  onClick={() => {
-                                    window.location.hash = "/user/" + encodeURIComponent(comment.username);
-                                  }}
-                                  sx={{
-                                    border: 0,
-                                    p: 0,
-                                    background: "none",
-                                    color: "text.secondary",
-                                    cursor: "pointer",
-                                    font: "inherit",
-                                    "&:hover": { textDecoration: "underline" },
-                                  }}
-                                >
-                                  @{comment.username}
-                                </Typography>
-                              ) : null}
-                              <Typography variant="caption" color="text.secondary">
-                                {formatDate(comment.created_at)}
-                                {comment.author_label === "File owner" ? " · File owner" : ""}
-                              </Typography>
-                            </Stack>
-                            <Typography
-                              variant="body2"
-                              sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", mt: 0.5 }}
-                            >
-                              {comment.body}
-                            </Typography>
-                          </Box>
-                          {comment.can_delete ? (
-                            <Tooltip title="Delete comment">
-                              <IconButton
-                                size="small"
-                                aria-label="Delete comment"
-                                onClick={() => setCommentToDelete(comment)}
-                                sx={{
-                                  width: 32,
-                                  height: 32,
-                                  minWidth: 32,
-                                  minHeight: 32,
-                                  p: 0,
-                                  flexShrink: 0,
-                                  borderRadius: "50%",
-                                  aspectRatio: "1 / 1",
-                                }}
-                              >
-                                <Delete fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          ) : null}
-                        </Stack>
-                        {index < comments.length - 1 ? <Divider sx={{ mt: 2 }} /> : null}
+                        {renderComment(comment)}
+                        <Divider sx={{ mt: 2 }} />
                       </Box>
                     ))}
                   </Stack>
