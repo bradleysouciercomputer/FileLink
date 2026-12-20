@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppBar,
+  Avatar as MuiAvatar,
   Box,
   Button,
   CircularProgress,
@@ -43,6 +44,8 @@ import {
   DownloadOutlined,
   InsertDriveFileOutlined,
   Logout,
+  PersonOutline,
+  PhotoCamera,
   PictureAsPdfOutlined,
   SettingsOutlined,
   ImageOutlined,
@@ -111,6 +114,11 @@ function shareUrl(shareId) {
   return getSiteUrl() + "#/file/" + shareId;
 }
 
+function profilePhotoUrl(path) {
+  if (!path) return "";
+  return supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+}
+
 function safeStorageName(filename) {
   const cleaned = filename.replace(/[^\w.\-()\s]/g, "_").slice(-160);
   return cleaned || "file";
@@ -146,7 +154,7 @@ function DismissibleAlert({ severity, onClose, children }) {
   );
 }
 
-function AppHeader({ session, onSignOut, onHome, onSignIn, publicPage = false }) {
+function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, publicPage = false }) {
   const [accountAnchor, setAccountAnchor] = useState(null);
   const accountMenuOpen = Boolean(accountAnchor);
 
@@ -157,6 +165,11 @@ function AppHeader({ session, onSignOut, onHome, onSignIn, publicPage = false })
   function handleSignOut() {
     closeAccountMenu();
     onSignOut?.();
+  }
+
+  function handleProfile() {
+    closeAccountMenu();
+    onProfile?.();
   }
 
   return (
@@ -206,7 +219,15 @@ function AppHeader({ session, onSignOut, onHome, onSignIn, publicPage = false })
                 aria-expanded={accountMenuOpen ? "true" : undefined}
                 onClick={(event) => setAccountAnchor(event.currentTarget)}
               >
-                <AccountCircle />
+                {profile?.avatar_path ? (
+                  <MuiAvatar
+                    src={profilePhotoUrl(profile.avatar_path)}
+                    alt="Profile photo"
+                    sx={{ width: 28, height: 28 }}
+                  />
+                ) : (
+                  <AccountCircle />
+                )}
               </IconButton>
             </Tooltip>
             <Menu
@@ -217,11 +238,40 @@ function AppHeader({ session, onSignOut, onHome, onSignIn, publicPage = false })
               anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
               transformOrigin={{ vertical: "top", horizontal: "right" }}
             >
-              <Box sx={{ px: 2, py: 1.5, maxWidth: 280 }}>
+              {profile ? (
+                <Box sx={{ px: 2, py: 1.5 }}>
+                  <Stack direction="row" spacing={1.25} alignItems="center">
+                    <MuiAvatar
+                      src={profilePhotoUrl(profile.avatar_path)}
+                      alt=""
+                      sx={{ width: 38, height: 38 }}
+                    >
+                      {(profile.display_name || profile.username || "U").slice(0, 1).toUpperCase()}
+                    </MuiAvatar>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle2" noWrap>
+                        {profile.display_name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap>
+                        @{profile.username}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </Box>
+              ) : null}
+              <Box sx={{ px: 2, py: 1, maxWidth: 280 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
                   {session.user.email}
                 </Typography>
               </Box>
+              {profile ? (
+                <MenuItem onClick={handleProfile}>
+                  <ListItemIcon>
+                    <PersonOutline fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText>Your profile</ListItemText>
+                </MenuItem>
+              ) : null}
               <Divider />
               <MenuItem onClick={handleSignOut}>
                 <ListItemIcon>
@@ -463,7 +513,7 @@ function PasswordRecoveryDialog({ open, onClose }) {
   );
 }
 
-function Dashboard({ session, onSignOut }) {
+function Dashboard({ session, profile, onProfile, onSignOut }) {
   const inputRef = useRef(null);
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -659,6 +709,8 @@ function Dashboard({ session, onSignOut }) {
     <>
       <AppHeader
         session={session}
+        profile={profile}
+        onProfile={onProfile}
         onSignOut={onSignOut}
         onHome={() => { window.location.hash = ""; }}
       />
@@ -908,7 +960,7 @@ function Dashboard({ session, onSignOut }) {
   );
 }
 
-function PublicFilePage({ shareId, session }) {
+function PublicFilePage({ shareId, session, profile, onProfile }) {
   const [file, setFile] = useState(null);
   const [previewText, setPreviewText] = useState("");
   const [loading, setLoading] = useState(true);
@@ -1133,6 +1185,8 @@ function PublicFilePage({ shareId, session }) {
     <>
       <AppHeader
         session={session}
+        profile={profile}
+        onProfile={onProfile}
         publicPage
         onHome={() => { window.location.hash = ""; }}
         onSignIn={() => {
@@ -1258,18 +1312,63 @@ function PublicFilePage({ shareId, session }) {
                     {comments.map((comment, index) => (
                       <Box key={comment.id}>
                         <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                          <AccountCircle color="action" />
+                          <MuiAvatar
+                            src={comment.avatar_url || undefined}
+                            alt=""
+                            sx={{ width: 36, height: 36, fontSize: 14 }}
+                          >
+                            {(comment.display_name || comment.username || "U").slice(0, 1).toUpperCase()}
+                          </MuiAvatar>
                           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                             <Stack
                               direction={{ xs: "column", sm: "row" }}
                               spacing={{ xs: 0, sm: 1 }}
                               alignItems={{ xs: "flex-start", sm: "baseline" }}
                             >
-                              <Typography variant="subtitle2">
-                                {comment.author_label}
+                              <Typography
+                                variant="subtitle2"
+                                component={comment.username ? "button" : "span"}
+                                onClick={comment.username ? () => {
+                                  window.location.hash = "/user/" + encodeURIComponent(comment.username);
+                                } : undefined}
+                                sx={comment.username ? {
+                                  border: 0,
+                                  p: 0,
+                                  background: "none",
+                                  color: "inherit",
+                                  cursor: "pointer",
+                                  font: "inherit",
+                                  fontWeight: 600,
+                                  textAlign: "left",
+                                  "&:hover": { textDecoration: "underline" },
+                                } : undefined}
+                              >
+                                {comment.display_name || comment.author_label}
                               </Typography>
+                              {comment.username ? (
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  component="button"
+                                  onClick={() => {
+                                    window.location.hash = "/user/" + encodeURIComponent(comment.username);
+                                  }}
+                                  sx={{
+                                    border: 0,
+                                    p: 0,
+                                    background: "none",
+                                    color: "text.secondary",
+                                    cursor: "pointer",
+                                    font: "inherit",
+                                    "&:hover": { textDecoration: "underline" },
+                                  }}
+                                >
+                                  @{comment.username}
+                                </Typography>
+                              ) : null}
                               <Typography variant="caption" color="text.secondary">
                                 {formatDate(comment.created_at)}
+                                {comment.author_label === "File owner" ? " · File owner" : ""}
                               </Typography>
                             </Stack>
                             <Typography
@@ -1343,11 +1442,350 @@ function PublicFilePage({ shareId, session }) {
   );
 }
 
+
+function ProfilePage({ session, profile, required, returnTo, onSaved, onSignOut }) {
+  const [displayName, setDisplayName] = useState(profile?.display_name || "");
+  const [username, setUsername] = useState(profile?.username || "");
+  const [bio, setBio] = useState(profile?.bio || "");
+  const [photoFile, setPhotoFile] = useState(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (photoFile) {
+      const objectUrl = URL.createObjectURL(photoFile);
+      setPhotoPreview(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    }
+    setPhotoPreview(!removePhoto && profile?.avatar_path ? profilePhotoUrl(profile.avatar_path) : "");
+  }, [photoFile, profile?.avatar_path, removePhoto]);
+
+  function choosePhoto(event) {
+    const selected = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!selected) return;
+    const supportedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!supportedTypes.includes(selected.type)) {
+      setError("Choose a JPG, PNG, WebP, or GIF image.");
+      return;
+    }
+    if (selected.size > 2 * 1024 * 1024) {
+      setError("Profile photos must be 2 MiB or smaller.");
+      return;
+    }
+    setError("");
+    setRemovePhoto(false);
+    setPhotoFile(selected);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+
+    const cleanName = displayName.trim();
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanBio = bio.trim();
+
+    if (!cleanName || cleanName.length > 40) {
+      setError("Your display name must be between 1 and 40 characters.");
+      return;
+    }
+    if (!profile && !/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      setError("Your username must be 3–24 characters and use only lowercase letters, numbers, and underscores.");
+      return;
+    }
+    if (cleanBio.length > 240) {
+      setError("Your bio must be 240 characters or fewer.");
+      return;
+    }
+
+    setBusy(true);
+    let uploadedPath = null;
+    const previousAvatarPath = profile?.avatar_path || null;
+    try {
+      let nextAvatarPath = removePhoto ? null : previousAvatarPath;
+      if (photoFile) {
+        const extensions = {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+          "image/gif": "gif",
+        };
+        const extension = extensions[photoFile.type];
+        uploadedPath = session.user.id + "/" + crypto.randomUUID() + "." + extension;
+        const { error: uploadError } = await supabase.storage
+          .from("avatars")
+          .upload(uploadedPath, photoFile, {
+            cacheControl: "3600",
+            contentType: photoFile.type,
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+        nextAvatarPath = uploadedPath;
+      }
+
+      const write = profile
+        ? await supabase
+            .from("profiles")
+            .update({
+              display_name: cleanName,
+              bio: cleanBio,
+              avatar_path: nextAvatarPath,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", session.user.id)
+            .select("id, username, display_name, bio, avatar_path, created_at, updated_at")
+            .single()
+        : await supabase
+            .from("profiles")
+            .insert({
+              id: session.user.id,
+              username: cleanUsername,
+              display_name: cleanName,
+              bio: cleanBio,
+              avatar_path: nextAvatarPath,
+            })
+            .select("id, username, display_name, bio, avatar_path, created_at, updated_at")
+            .single();
+
+      if (write.error) {
+        if (uploadedPath) {
+          await supabase.storage.from("avatars").remove([uploadedPath]).catch(() => {});
+          uploadedPath = null;
+        }
+        if (write.error.code === "23505") {
+          throw new Error("That username is already taken. Please choose another.");
+        }
+        throw write.error;
+      }
+
+      if (previousAvatarPath && previousAvatarPath !== nextAvatarPath) {
+        await supabase.storage.from("avatars").remove([previousAvatarPath]).catch(() => {});
+      }
+
+      onSaved?.(write.data);
+      window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
+    } catch (saveError) {
+      if (uploadedPath) {
+        await supabase.storage.from("avatars").remove([uploadedPath]).catch(() => {});
+      }
+      setError(saveError.message || "Unable to save your profile.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <AppHeader
+        session={session}
+        profile={profile}
+        onSignOut={onSignOut}
+        onProfile={() => {}}
+        onHome={() => {
+          if (!required) window.location.hash = returnTo && returnTo !== "/" ? returnTo : "";
+        }}
+      />
+      <Container className="app-main auth-main">
+        <Paper variant="outlined" className="auth-panel" sx={{ maxWidth: 520 }}>
+          <Stack spacing={2.5}>
+            <Box>
+              <Typography variant="h5" component="h1" gutterBottom>
+                {required ? "Create your FileLink profile" : "Your profile"}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {required
+                  ? "Before using FileLink, set up your public profile. You can change your display name, bio, and photo later."
+                  : "Your profile is visible to people who visit your FileLink profile or see your comments."}
+              </Typography>
+            </Box>
+
+            {error ? <Alert severity="error">{error}</Alert> : null}
+
+            <Box component="form" onSubmit={submit}>
+              <Stack spacing={2}>
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <MuiAvatar
+                    src={photoPreview || undefined}
+                    alt="Profile photo preview"
+                    sx={{ width: 88, height: 88, fontSize: 30 }}
+                  >
+                    {(displayName || username || "U").slice(0, 1).toUpperCase()}
+                  </MuiAvatar>
+                  <Stack spacing={0.5} alignItems="flex-start">
+                    <Button component="label" variant="outlined" startIcon={<PhotoCamera />} disabled={busy}>
+                      {photoFile || photoPreview ? "Change photo" : "Add profile photo"}
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={choosePhoto}
+                      />
+                    </Button>
+                    {profile?.avatar_path || photoFile ? (
+                      <Button
+                        size="small"
+                        color="inherit"
+                        disabled={busy}
+                        onClick={() => {
+                          setPhotoFile(null);
+                          setRemovePhoto(true);
+                        }}
+                      >
+                        Remove photo
+                      </Button>
+                    ) : null}
+                    <Typography variant="caption" color="text.secondary">
+                      JPG, PNG, WebP, or GIF · 2 MiB maximum
+                    </Typography>
+                  </Stack>
+                </Stack>
+
+                <TextField
+                  label="Display name"
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value.slice(0, 40))}
+                  required
+                  fullWidth
+                  autoComplete="name"
+                  inputProps={{ maxLength: 40 }}
+                />
+                <TextField
+                  label="Username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value.toLowerCase().slice(0, 24))}
+                  required
+                  disabled={Boolean(profile)}
+                  fullWidth
+                  autoComplete="username"
+                  inputProps={{ maxLength: 24, autoCapitalize: "none", spellCheck: false }}
+                  helperText={profile
+                    ? "Usernames cannot be changed after profile creation."
+                    : "3–24 characters. Lowercase letters, numbers, and underscores only."}
+                />
+                <TextField
+                  label="Bio"
+                  value={bio}
+                  onChange={(event) => setBio(event.target.value.slice(0, 240))}
+                  multiline
+                  minRows={3}
+                  maxRows={5}
+                  fullWidth
+                  helperText={bio.length + "/240"}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  Signed in as {session.user.email}
+                </Typography>
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  disabled={busy}
+                  startIcon={busy ? <CircularProgress size={18} color="inherit" /> : null}
+                >
+                  {busy ? "Saving…" : required ? "Create profile" : "Save profile"}
+                </Button>
+              </Stack>
+            </Box>
+          </Stack>
+        </Paper>
+      </Container>
+    </>
+  );
+}
+
+function PublicProfilePage({ username, session, profile, onProfile }) {
+  const [userProfile, setUserProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      setLoading(true);
+      setError("");
+      const { data, error: queryError } = await supabase
+        .from("profiles")
+        .select("id, username, display_name, bio, avatar_path, created_at")
+        .eq("username", username.toLowerCase())
+        .maybeSingle();
+      if (!active) return;
+      if (queryError) {
+        setError(queryError.message || "Unable to load this profile.");
+      } else {
+        setUserProfile(data || null);
+      }
+      setLoading(false);
+    }
+    loadProfile();
+    return () => { active = false; };
+  }, [username]);
+
+  return (
+    <>
+      <AppHeader
+        session={session}
+        profile={profile}
+        onProfile={onProfile}
+        publicPage
+        onHome={() => { window.location.hash = ""; }}
+      />
+      <Container className="app-main">
+        {loading ? (
+          <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+            <CircularProgress />
+          </Box>
+        ) : error ? (
+          <Alert severity="error">{error}</Alert>
+        ) : !userProfile ? (
+          <Alert severity="info">This FileLink profile could not be found.</Alert>
+        ) : (
+          <Paper variant="outlined" sx={{ maxWidth: 640, mx: "auto", p: { xs: 2.5, sm: 4 } }}>
+            <Stack spacing={2} alignItems="center" textAlign="center">
+              <MuiAvatar
+                src={profilePhotoUrl(userProfile.avatar_path) || undefined}
+                alt={userProfile.display_name}
+                sx={{ width: 112, height: 112, fontSize: 36 }}
+              >
+                {(userProfile.display_name || userProfile.username).slice(0, 1).toUpperCase()}
+              </MuiAvatar>
+              <Box>
+                <Typography variant="h5" component="h1">
+                  {userProfile.display_name}
+                </Typography>
+                <Typography color="text.secondary">
+                  @{userProfile.username}
+                </Typography>
+              </Box>
+              <Typography variant="body1" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {userProfile.bio || "This user hasn't added a bio yet."}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Member since {formatDate(userProfile.created_at)}
+              </Typography>
+            </Stack>
+          </Paper>
+        )}
+      </Container>
+    </>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [hash, setHash] = useState(window.location.hash);
+  const [profileState, setProfileState] = useState({
+    userId: null,
+    loading: false,
+    data: null,
+    error: "",
+  });
+  const [profileReload, setProfileReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -1373,15 +1811,65 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const userId = session?.user?.id || null;
+    if (!userId) {
+      setProfileState({ userId: null, loading: false, data: null, error: "" });
+      return;
+    }
+
+    let active = true;
+    setProfileState({ userId, loading: true, data: null, error: "" });
+    supabase
+      .from("profiles")
+      .select("id, username, display_name, bio, avatar_path, created_at, updated_at")
+      .eq("id", userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        setProfileState({
+          userId,
+          loading: false,
+          data: data || null,
+          error: error?.message || "",
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProfileState({
+          userId,
+          loading: false,
+          data: null,
+          error: error?.message || "Unable to load your profile.",
+        });
+      });
+
+    return () => { active = false; };
+  }, [session?.user?.id, profileReload]);
+
   async function signOut() {
     await supabase.auth.signOut();
+    setProfileState({ userId: null, loading: false, data: null, error: "" });
     window.location.hash = "";
+  }
+
+  function goToProfile() {
+    const current = window.location.hash.slice(1) || "/";
+    const currentProfile = current.match(/^\/profile\?return=([^&]+)/i);
+    let returnPath = current;
+    if (currentProfile) {
+      try { returnPath = decodeURIComponent(currentProfile[1]); } catch { returnPath = "/"; }
+    }
+    window.location.hash = "/profile?return=" + encodeURIComponent(returnPath);
   }
 
   const fileMatch = hash.match(/^#\/file\/([^/?#]+)/i);
   const shareId = fileMatch ? fileMatch[1] : null;
-
+  const profileMatch = hash.match(/^#\/profile(?:\?return=([^&]+))?/i);
+  const userMatch = hash.match(/^#\/user\/([^/?#]+)/i);
   const signInMatch = hash.match(/^#\/signin\?return=([^&]+)/i);
+  const currentProfile =
+    session && profileState.userId === session.user.id ? profileState.data : null;
 
   if (!authReady) {
     return (
@@ -1391,8 +1879,101 @@ export default function App() {
     );
   }
 
+  if (session && (
+    profileState.userId !== session.user.id ||
+    profileState.loading
+  )) {
+    return (
+      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (session && profileState.error) {
+    return (
+      <>
+        <AppHeader session={session} onSignOut={signOut} onHome={() => { window.location.hash = ""; }} />
+        <Container className="app-main">
+          <Stack spacing={2} alignItems="flex-start">
+            <Alert severity="error">Unable to check your FileLink profile: {profileState.error}</Alert>
+            <Button variant="contained" onClick={() => setProfileReload((value) => value + 1)}>
+              Retry
+            </Button>
+          </Stack>
+        </Container>
+      </>
+    );
+  }
+
+  if (session && !currentProfile) {
+    let returnTo = hash ? hash.slice(1) : "/";
+    if (profileMatch && profileMatch[1]) {
+      try { returnTo = decodeURIComponent(profileMatch[1]); } catch { returnTo = "/"; }
+    }
+    return (
+      <ProfilePage
+        session={session}
+        profile={null}
+        required
+        returnTo={returnTo}
+        onSaved={(savedProfile) => {
+          setProfileState({
+            userId: session.user.id,
+            loading: false,
+            data: savedProfile,
+            error: "",
+          });
+        }}
+        onSignOut={signOut}
+      />
+    );
+  }
+
+  if (profileMatch && session) {
+    let returnTo = "/";
+    if (profileMatch[1]) {
+      try { returnTo = decodeURIComponent(profileMatch[1]); } catch { returnTo = "/"; }
+    }
+    return (
+      <ProfilePage
+        session={session}
+        profile={currentProfile}
+        required={false}
+        returnTo={returnTo}
+        onSaved={(savedProfile) => {
+          setProfileState({
+            userId: session.user.id,
+            loading: false,
+            data: savedProfile,
+            error: "",
+          });
+        }}
+        onSignOut={signOut}
+      />
+    );
+  }
+
   if (shareId) {
-    return <PublicFilePage shareId={shareId} session={session} />;
+    return (
+      <PublicFilePage
+        shareId={shareId}
+        session={session}
+        profile={currentProfile}
+        onProfile={goToProfile}
+      />
+    );
+  }
+
+  if (userMatch) {
+    return (
+      <PublicProfilePage
+        username={decodeURIComponent(userMatch[1])}
+        session={session}
+        profile={currentProfile}
+        onProfile={goToProfile}
+      />
+    );
   }
 
   if (!session && signInMatch) {
@@ -1412,7 +1993,12 @@ export default function App() {
   return (
     <>
       {session ? (
-        <Dashboard session={session} onSignOut={signOut} />
+        <Dashboard
+          session={session}
+          profile={currentProfile}
+          onProfile={goToProfile}
+          onSignOut={signOut}
+        />
       ) : (
         <AuthPage />
       )}
