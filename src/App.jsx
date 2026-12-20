@@ -31,7 +31,7 @@ import {
   AudioFileOutlined,
   CloudUploadOutlined,
   ContentCopyOutlined,
-  DeleteOutline,
+  Delete,
   DownloadOutlined,
   InsertDriveFileOutlined,
   Logout,
