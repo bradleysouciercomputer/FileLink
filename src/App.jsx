@@ -54,6 +54,34 @@ const BUCKET = "files";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const TEXT_PREVIEW_LIMIT = 2 * 1024 * 1024;
 
+async function fetchWithSessionRefresh(url, options) {
+  let response = await fetch(url, options);
+  if (response.status !== 401) return response;
+
+  // The browser can retain a locally cached session after its access token
+  // has become invalid on the Auth server. Refresh once, then retry the write.
+  const { data, error } = await supabase.auth.refreshSession();
+  if (error || !data.session?.access_token) {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    throw new Error("Your sign-in session has expired. Please sign in again.");
+  }
+
+  response = await fetch(url, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      Authorization: "Bearer " + data.session.access_token,
+    },
+  });
+
+  if (response.status === 401) {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    throw new Error("Your sign-in session is no longer valid. Please sign in again.");
+  }
+
+  return response;
+}
+
 function getSiteUrl() {
   return window.location.origin + window.location.pathname;
 }
@@ -483,7 +511,7 @@ function Dashboard({ session, onSignOut }) {
     setNotice("");
 
     try {
-      const response = await fetch(SUPABASE_URL + "/functions/v1/manage-file", {
+      const response = await fetchWithSessionRefresh(SUPABASE_URL + "/functions/v1/manage-file", {
         method: "POST",
         headers: {
           apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -936,7 +964,7 @@ function PublicFilePage({ shareId, session }) {
     setPostingComment(true);
     setCommentError("");
     try {
-      const response = await fetch(
+      const response = await fetchWithSessionRefresh(
         commentsEndpoint + "?share_id=" + encodeURIComponent(shareId),
         {
           method: "POST",
@@ -962,7 +990,7 @@ function PublicFilePage({ shareId, session }) {
     setDeletingComment(true);
     setCommentError("");
     try {
-      const response = await fetch(
+      const response = await fetchWithSessionRefresh(
         commentsEndpoint + "?share_id=" + encodeURIComponent(shareId),
         {
           method: "DELETE",
