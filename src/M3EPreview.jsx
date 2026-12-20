@@ -133,7 +133,7 @@ export default function M3EPreview() {
 
   return (
     <div className="m3e-preview-root">
-      <m3e-theme color="#5263A5" variant="expressive" scheme={darkMode ? "dark" : "light"}>
+      <m3e-theme className="m3e-preview-theme" color="#5263A5" variant="expressive" scheme={darkMode ? "dark" : "light"}>
         <div className="m3e-preview-frame">
           <header className="m3e-preview-topbar">
             <div className="m3e-preview-brand">
