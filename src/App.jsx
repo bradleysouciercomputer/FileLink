@@ -115,7 +115,7 @@ function DismissibleAlert({ severity, onClose, children }) {
   );
 }
 
-function AppHeader({ session, onSignOut, onHome, publicPage = false }) {
+function AppHeader({ session, onSignOut, onHome, onSignIn, publicPage = false }) {
   const [accountAnchor, setAccountAnchor] = useState(null);
   const accountMenuOpen = Boolean(accountAnchor);
 
@@ -201,7 +201,7 @@ function AppHeader({ session, onSignOut, onHome, publicPage = false }) {
             </Menu>
           </Stack>
         ) : publicPage ? (
-          <Button color="inherit" onClick={onHome}>
+          <Button color="inherit" onClick={onSignIn || onHome}>
             Sign in
           </Button>
         ) : null}
@@ -210,7 +210,7 @@ function AppHeader({ session, onSignOut, onHome, publicPage = false }) {
   );
 }
 
-function AuthPage() {
+function AuthPage({ onSignedIn }) {
   const [mode, setMode] = useState("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -259,6 +259,7 @@ function AuthPage() {
           password,
         });
         if (authError) throw authError;
+        onSignedIn?.();
       }
     } catch (authError) {
       setError(authError.message || "Something went wrong. Please try again.");
@@ -743,6 +744,103 @@ function PublicFilePage({ shareId, session }) {
   const [previewText, setPreviewText] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [comments, setComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(true);
+  const [commentBody, setCommentBody] = useState("");
+  const [commentError, setCommentError] = useState("");
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentToDelete, setCommentToDelete] = useState(null);
+  const [deletingComment, setDeletingComment] = useState(false);
+
+  const commentsEndpoint = SUPABASE_URL + "/functions/v1/file-comments";
+
+  function getCommentsHeaders(includeJson = false) {
+    const headers = { apikey: SUPABASE_PUBLISHABLE_KEY };
+    if (session?.access_token) {
+      headers.Authorization = "Bearer " + session.access_token;
+    }
+    if (includeJson) headers["Content-Type"] = "application/json";
+    return headers;
+  }
+
+  async function refreshComments() {
+    setCommentsLoading(true);
+    setCommentError("");
+    try {
+      const response = await fetch(
+        commentsEndpoint + "?share_id=" + encodeURIComponent(shareId),
+        { headers: getCommentsHeaders() },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to load comments.");
+      }
+      setComments(payload.comments || []);
+    } catch (loadError) {
+      setCommentError(loadError.message || "Unable to load comments.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refreshComments();
+  }, [shareId, session?.access_token]);
+
+  async function submitComment(event) {
+    event.preventDefault();
+    const body = commentBody.trim();
+    if (!session || !body || postingComment) return;
+
+    setPostingComment(true);
+    setCommentError("");
+    try {
+      const response = await fetch(
+        commentsEndpoint + "?share_id=" + encodeURIComponent(shareId),
+        {
+          method: "POST",
+          headers: getCommentsHeaders(true),
+          body: JSON.stringify({ body }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to post your comment.");
+      }
+      setCommentBody("");
+      await refreshComments();
+    } catch (postError) {
+      setCommentError(postError.message || "Unable to post your comment.");
+    } finally {
+      setPostingComment(false);
+    }
+  }
+
+  async function confirmDeleteComment() {
+    if (!commentToDelete || deletingComment) return;
+    setDeletingComment(true);
+    setCommentError("");
+    try {
+      const response = await fetch(
+        commentsEndpoint + "?share_id=" + encodeURIComponent(shareId),
+        {
+          method: "DELETE",
+          headers: getCommentsHeaders(true),
+          body: JSON.stringify({ comment_id: commentToDelete.id }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "Unable to delete this comment.");
+      }
+      setCommentToDelete(null);
+      await refreshComments();
+    } catch (deleteError) {
+      setCommentError(deleteError.message || "Unable to delete this comment.");
+    } finally {
+      setDeletingComment(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -866,6 +964,9 @@ function PublicFilePage({ shareId, session }) {
         session={session}
         publicPage
         onHome={() => { window.location.hash = ""; }}
+        onSignIn={() => {
+          window.location.hash = "/signin?return=" + encodeURIComponent("/file/" + shareId);
+        }}
         onSignOut={() => supabase.auth.signOut()}
       />
       <Container className="app-main">
@@ -905,16 +1006,152 @@ function PublicFilePage({ shareId, session }) {
                 Copy link
               </Button>
             </Stack>
-            {error ? <Alert severity="error">{error}</Alert> : null}
+            {error ? <DismissibleAlert severity="error" onClose={() => setError("")}>{error}</DismissibleAlert> : null}
             <Paper variant="outlined" sx={{ overflow: "hidden" }}>
               {previewContent()}
             </Paper>
+
+            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+              <Stack spacing={2}>
+                <Box>
+                  <Typography variant="h6" component="h2">
+                    Comments ({comments.length})
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Discuss this file. Commenters' email addresses are never shown.
+                  </Typography>
+                </Box>
+
+                {commentError ? (
+                  <DismissibleAlert severity="error" onClose={() => setCommentError("")}>
+                    {commentError}
+                  </DismissibleAlert>
+                ) : null}
+
+                {session ? (
+                  <Box component="form" onSubmit={submitComment}>
+                    <Stack spacing={1.5} alignItems="flex-start">
+                      <TextField
+                        label="Write a comment"
+                        placeholder="Add to the conversation…"
+                        value={commentBody}
+                        onChange={(event) => setCommentBody(event.target.value.slice(0, 3000))}
+                        multiline
+                        minRows={2}
+                        maxRows={6}
+                        fullWidth
+                        helperText={commentBody.length + "/3000"}
+                      />
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        disabled={!commentBody.trim() || postingComment}
+                        startIcon={postingComment ? <CircularProgress size={18} color="inherit" /> : null}
+                      >
+                        {postingComment ? "Posting…" : "Post comment"}
+                      </Button>
+                    </Stack>
+                  </Box>
+                ) : (
+                  <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "stretch", sm: "center" }} spacing={1}>
+                    <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
+                      Sign in with a FileLink account to leave a comment.
+                    </Typography>
+                    <Button
+                      variant="outlined"
+                      onClick={() => {
+                        window.location.hash = "/signin?return=" + encodeURIComponent("/file/" + shareId);
+                      }}
+                    >
+                      Sign in to comment
+                    </Button>
+                  </Stack>
+                )}
+
+                <Divider />
+
+                {commentsLoading ? (
+                  <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
+                    <CircularProgress size={24} />
+                  </Box>
+                ) : comments.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    No comments yet.
+                  </Typography>
+                ) : (
+                  <Stack spacing={2}>
+                    {comments.map((comment, index) => (
+                      <Box key={comment.id}>
+                        <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                          <AccountCircle color="action" />
+                          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                            <Stack
+                              direction={{ xs: "column", sm: "row" }}
+                              spacing={{ xs: 0, sm: 1 }}
+                              alignItems={{ xs: "flex-start", sm: "baseline" }}
+                            >
+                              <Typography variant="subtitle2">
+                                {comment.author_label}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {formatDate(comment.created_at)}
+                              </Typography>
+                            </Stack>
+                            <Typography
+                              variant="body2"
+                              sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", mt: 0.5 }}
+                            >
+                              {comment.body}
+                            </Typography>
+                          </Box>
+                          {comment.can_delete ? (
+                            <Tooltip title="Delete comment">
+                              <IconButton
+                                size="small"
+                                aria-label="Delete comment"
+                                onClick={() => setCommentToDelete(comment)}
+                              >
+                                <Delete fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          ) : null}
+                        </Stack>
+                        {index < comments.length - 1 ? <Divider sx={{ mt: 2 }} /> : null}
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            </Paper>
+
             <Typography variant="caption" color="text.secondary">
               Shared with FileLink. Anyone with this link can access this file.
             </Typography>
           </Stack>
         ) : null}
       </Container>
+
+      <Dialog
+        open={Boolean(commentToDelete)}
+        onClose={() => !deletingComment && setCommentToDelete(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Delete comment?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            This comment will be permanently removed.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCommentToDelete(null)} disabled={deletingComment}>
+            Cancel
+          </Button>
+          <Button color="error" variant="contained" onClick={confirmDeleteComment} disabled={deletingComment}>
+            {deletingComment ? "Deleting…" : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
@@ -957,6 +1194,8 @@ export default function App() {
   const fileMatch = hash.match(/^#\/file\/([^/?#]+)/i);
   const shareId = fileMatch ? fileMatch[1] : null;
 
+  const signInMatch = hash.match(/^#\/signin\?return=([^&]+)/i);
+
   if (!authReady) {
     return (
       <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -967,6 +1206,20 @@ export default function App() {
 
   if (shareId) {
     return <PublicFilePage shareId={shareId} session={session} />;
+  }
+
+  if (!session && signInMatch) {
+    return (
+      <AuthPage
+        onSignedIn={() => {
+          try {
+            window.location.hash = decodeURIComponent(signInMatch[1]);
+          } catch {
+            window.location.hash = "";
+          }
+        }}
+      />
+    );
   }
 
   return (
