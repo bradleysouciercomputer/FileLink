@@ -30,11 +30,18 @@ function getKeys(name: string): Record<string, string> {
   }
 }
 
+function resolveKey(mapName: string, singleName: string, legacyName: string): string | undefined {
+  const mappedName = getKeys(mapName).default;
+  const mappedValue = mappedName ? Deno.env.get(mappedName) : undefined;
+  return mappedValue ||
+    Deno.env.get(singleName) ||
+    Deno.env.get(legacyName);
+}
+
 function getAdminClient() {
   const url = Deno.env.get("SUPABASE_URL");
   const secretKey =
-    getKeys("SUPABASE_SECRET_KEYS").default ||
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    resolveKey("SUPABASE_SECRET_KEYS", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !secretKey) throw new Error("The file settings service is not configured.");
   return createClient(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -47,8 +54,7 @@ async function getUser(request: Request) {
 
   const url = Deno.env.get("SUPABASE_URL");
   const publishableKey =
-    getKeys("SUPABASE_PUBLISHABLE_KEYS").default ||
-    Deno.env.get("SUPABASE_ANON_KEY");
+    resolveKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY");
   if (!url || !publishableKey) return null;
 
   const authClient = createClient(url, publishableKey, {
