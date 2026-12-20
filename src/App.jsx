@@ -21,7 +21,6 @@ import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { M3eSwitch } from "@m3e/react/switch";
 import { M3eTextField } from "@m3e/react/text-field";
 import { M3eTextarea } from "@m3e/react/textarea";
-import { M3eTheme } from "@m3e/react/theme";
 import "@m3e/icons/outlined/account_circle";
 import "@m3e/icons/outlined/arrow_back";
 import "@m3e/icons/outlined/audio_file";
@@ -1630,9 +1629,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return (
-    <M3eTheme>
-      <AppContent />
-    </M3eTheme>
-  );
+  return <AppContent />;
 }
