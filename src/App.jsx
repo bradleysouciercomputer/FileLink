@@ -35,7 +35,6 @@ import {
 } from "@mui/material";
 import {
   AccountCircle,
-  AcUnitOutlined,
   ArrowBack,
   AudioFileOutlined,
   CloudUploadOutlined,
@@ -55,22 +54,6 @@ import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase.js"
 const BUCKET = "files";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const TEXT_PREVIEW_LIMIT = 2 * 1024 * 1024;
-const CHRISTMAS_THEME_STORAGE_KEY = "filelink-christmas-theme";
-// The seasonal theme is available through December 26, 2026 (local time).
-const CHRISTMAS_THEME_END = new Date(2026, 11, 27, 0, 0, 0, 0);
-
-function isChristmasThemeAvailable() {
-  return Date.now() < CHRISTMAS_THEME_END.getTime();
-}
-
-function getSavedChristmasThemePreference() {
-  if (!isChristmasThemeAvailable()) return false;
-  try {
-    return window.localStorage.getItem(CHRISTMAS_THEME_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
 
 async function fetchWithSessionRefresh(url, options) {
   let response = await fetch(url, options);
@@ -172,40 +155,6 @@ function DismissibleAlert({ severity, onClose, children }) {
 function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, publicPage = false }) {
   const [accountAnchor, setAccountAnchor] = useState(null);
   const accountMenuOpen = Boolean(accountAnchor);
-  const [christmasThemeOn, setChristmasThemeOn] = useState(getSavedChristmasThemePreference);
-
-  useEffect(() => {
-    const shouldApplyTheme = isChristmasThemeAvailable() && christmasThemeOn;
-    document.body.classList.toggle("christmas-theme", shouldApplyTheme);
-
-    try {
-      if (shouldApplyTheme) {
-        window.localStorage.setItem(CHRISTMAS_THEME_STORAGE_KEY, "true");
-      } else {
-        window.localStorage.removeItem(CHRISTMAS_THEME_STORAGE_KEY);
-      }
-    } catch {
-      // The theme still works for this page if browser storage is unavailable.
-    }
-
-    return () => {
-      document.body.classList.remove("christmas-theme");
-    };
-  }, [christmasThemeOn]);
-
-  useEffect(() => {
-    const timeRemaining = CHRISTMAS_THEME_END.getTime() - Date.now();
-    if (timeRemaining <= 0) {
-      setChristmasThemeOn(false);
-      return undefined;
-    }
-
-    const expiryTimer = window.setTimeout(() => {
-      setChristmasThemeOn(false);
-    }, timeRemaining);
-
-    return () => window.clearTimeout(expiryTimer);
-  }, []);
 
   function closeAccountMenu() {
     setAccountAnchor(null);
@@ -239,7 +188,6 @@ function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, p
           variant="h6"
           component="button"
           onClick={onHome}
-          className={christmasThemeOn ? "christmas-brand" : undefined}
           sx={{
             border: 0,
             padding: 0,
@@ -253,20 +201,6 @@ function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, p
           FileLink
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {isChristmasThemeAvailable() ? (
-          <Tooltip title={christmasThemeOn ? "Turn off Christmas theme" : "Turn on Christmas theme"}>
-            <IconButton
-              size="small"
-              color={christmasThemeOn ? "success" : "inherit"}
-              aria-label={christmasThemeOn ? "Turn off Christmas theme" : "Turn on Christmas theme"}
-              aria-pressed={christmasThemeOn}
-              onClick={() => setChristmasThemeOn((enabled) => !enabled)}
-              sx={{ mr: 1 }}
-            >
-              <AcUnitOutlined fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
         {session ? (
           <Stack direction="row" spacing={1} alignItems="center">
             {publicPage ? (
@@ -780,24 +714,6 @@ function Dashboard({ session, profile, onProfile, onSignOut }) {
       />
       <Container className="app-main">
         <Stack spacing={3}>
-          <Box className="christmas-welcome-banner">
-            <Box className="christmas-banner-copy">
-              <Typography className="christmas-banner-kicker">
-                SEASON'S GREETINGS · DECEMBER 2026
-              </Typography>
-              <Typography variant="h5" component="h2" gutterBottom>
-                Share a little holiday cheer.
-              </Typography>
-              <Typography variant="body1">
-                Your files are ready for the most wonderful time of the year.
-              </Typography>
-            </Box>
-            <Box className="christmas-banner-art" aria-hidden="true">
-              <span className="christmas-banner-tree">🎄</span>
-              <span className="christmas-banner-gift">🎁</span>
-              <span className="christmas-banner-star">✦</span>
-            </Box>
-          </Box>
           <Box>
             <Typography variant="h4" component="h1" gutterBottom>
               Your files
