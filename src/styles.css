@@ -56,3 +56,77 @@ body {
     padding: 20px;
   }
 }
+
+
+/* Optional seasonal styling. The underlying MUI components and layout stay unchanged. */
+body.christmas-theme {
+  background-color: #fff;
+}
+
+body.christmas-theme::before {
+  content: "";
+  position: fixed;
+  inset: -100vh 0 0;
+  z-index: 1200;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image:
+    radial-gradient(circle at 24px 34px, rgba(190, 199, 214, 0.78) 0 1.8px, transparent 2.2px),
+    radial-gradient(circle at 92px 112px, rgba(205, 212, 224, 0.76) 0 2.2px, transparent 2.7px),
+    radial-gradient(circle at 150px 62px, rgba(218, 223, 232, 0.8) 0 1.5px, transparent 2px);
+  background-size: 190px 190px, 260px 260px, 330px 330px;
+  animation: filelink-christmas-snowfall 26s linear infinite;
+}
+
+body.christmas-theme .MuiAppBar-root {
+  background-image: linear-gradient(
+    90deg,
+    #1b5e20 0%,
+    #1b5e20 47%,
+    #b3261e 47%,
+    #b3261e 53%,
+    #1b5e20 53%,
+    #1b5e20 100%
+  );
+  background-repeat: no-repeat;
+  background-position: bottom;
+  background-size: 100% 2px;
+}
+
+body.christmas-theme .MuiButton-containedPrimary {
+  background-color: #1b5e20;
+}
+
+body.christmas-theme .MuiButton-containedPrimary:hover {
+  background-color: #14532d;
+}
+
+body.christmas-theme .MuiButton-outlinedPrimary {
+  color: #1b5e20;
+  border-color: rgba(27, 94, 32, 0.45);
+}
+
+body.christmas-theme .MuiButton-textPrimary {
+  color: #1b5e20;
+}
+
+body.christmas-theme .MuiCheckbox-root.Mui-checked,
+body.christmas-theme .MuiRadio-root.Mui-checked,
+body.christmas-theme .MuiSwitch-switchBase.Mui-checked {
+  color: #2e7d32;
+}
+
+@keyframes filelink-christmas-snowfall {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.christmas-theme::before {
+    animation: none;
+  }
+}
