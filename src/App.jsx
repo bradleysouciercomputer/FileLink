@@ -239,6 +239,7 @@ function AppHeader({ session, profile, onSignOut, onHome, onSignIn, onProfile, p
           variant="h6"
           component="button"
           onClick={onHome}
+          className={christmasThemeOn ? "christmas-brand" : undefined}
           sx={{
             border: 0,
             padding: 0,
@@ -779,6 +780,24 @@ function Dashboard({ session, profile, onProfile, onSignOut }) {
       />
       <Container className="app-main">
         <Stack spacing={3}>
+          <Box className="christmas-welcome-banner">
+            <Box className="christmas-banner-copy">
+              <Typography className="christmas-banner-kicker">
+                SEASON'S GREETINGS · DECEMBER 2026
+              </Typography>
+              <Typography variant="h5" component="h2" gutterBottom>
+                Share a little holiday cheer.
+              </Typography>
+              <Typography variant="body1">
+                Your files are ready for the most wonderful time of the year.
+              </Typography>
+            </Box>
+            <Box className="christmas-banner-art" aria-hidden="true">
+              <span className="christmas-banner-tree">🎄</span>
+              <span className="christmas-banner-gift">🎁</span>
+              <span className="christmas-banner-star">✦</span>
+            </Box>
+          </Box>
           <Box>
             <Typography variant="h4" component="h1" gutterBottom>
               Your files
